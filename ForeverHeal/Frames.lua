@@ -585,7 +585,6 @@ function ns.ApplyLock()
         local show = not ns.db.locked and (not header.isTank or ns.db.showTanks)
         header.mover:SetShown(show)
     end
-    if ns.ApplyCombatTextLock then ns.ApplyCombatTextLock() end
 end
 
 ---------------------------------------------------------------------------

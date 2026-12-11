@@ -494,140 +494,40 @@ local function BuildTankBuffPanel(panel)
 end
 
 ---------------------------------------------------------------------------
--- Tab: Kampfzahlen (and the rogue helper)
+-- Tab: Finisher (rogues and feral druids)
 ---------------------------------------------------------------------------
 
-local function OpenColorPicker(color, onChange)
-    local r, g, b = color[1], color[2], color[3]
-    local function Apply()
-        local nr, ng, nb = ColorPickerFrame:GetColorRGB()
-        onChange({ nr, ng, nb })
-    end
-    local function Cancel()
-        onChange({ r, g, b })
-    end
-    if ColorPickerFrame.SetupColorPickerAndShow then
-        ColorPickerFrame:SetupColorPickerAndShow({
-            r = r, g = g, b = b,
-            hasOpacity = false,
-            swatchFunc = Apply,
-            cancelFunc = Cancel,
-        })
-    else
-        ColorPickerFrame.hasOpacity = false
-        ColorPickerFrame.func = Apply
-        ColorPickerFrame.cancelFunc = Cancel
-        ColorPickerFrame.previousValues = { r, g, b }
-        ColorPickerFrame:SetColorRGB(r, g, b)
-        ColorPickerFrame:Hide()
-        ColorPickerFrame:Show()
-    end
+local function UpdateFinishers()
+    if ns.UpdateFinisherDamage then ns.UpdateFinisherDamage() end
 end
 
-local function ColorSwatch(panel, x, y, getColor, setColor)
-    local swatch = CreateFrame("Button", nil, panel)
-    swatch:SetSize(20, 20)
-    swatch:SetPoint("TOPLEFT", x, y)
-    local border = swatch:CreateTexture(nil, "BACKGROUND")
-    border:SetAllPoints(swatch)
-    border:SetColorTexture(0.8, 0.8, 0.8, 1)
-    local fill = swatch:CreateTexture(nil, "ARTWORK")
-    fill:SetPoint("TOPLEFT", 2, -2)
-    fill:SetPoint("BOTTOMRIGHT", -2, 2)
-    swatch.Refresh = function()
-        local c = getColor()
-        fill:SetColorTexture(c[1], c[2], c[3], 1)
-    end
-    swatch:SetScript("OnClick", function()
-        OpenColorPicker(getColor(), function(color)
-            setColor(color)
-            swatch.Refresh()
-        end)
-    end)
-    table.insert(panel.controls, swatch)
-    return swatch
-end
-
-local function BuildCombatPanel(panel)
-    local s = ns.db.combatText
-    local function Changed()
-        ns.ApplyBlizzardCombatText()
-        ns.ApplyCombatTextLock()
-    end
-
-    Label(panel, "Kampfzahlen", "GameFontNormalLarge", 8, -4)
-    Check(panel, "Eigene farbige Kampfzahlen verwenden", 8, -24,
-        function() return s.enabled end, function(v) s.enabled = v; Changed() end)
-    Check(panel, "Blizzards Kampfzahlen dafür ausblenden", 8, -48,
-        function() return s.hideBlizzard end, function(v) s.hideBlizzard = v; Changed() end)
-    Check(panel, "Ausgehend (was du verursachst)", 8, -72,
-        function() return s.outgoing end, function(v) s.outgoing = v; Changed() end)
-    Check(panel, "Eingehend (was du abbekommst)", 8, -96,
-        function() return s.incoming end, function(v) s.incoming = v; Changed() end)
-    Check(panel, "Schaden über den Namensplaketten der Gegner", 8, -120,
-        function() return s.onNameplates end, function(v) s.onNameplates = v end)
-    Slider(panel, "Schriftgröße", 8, -150, 10, 32,
-        function() return s.fontSize end, function(v) s.fontSize = v end)
-
-    local status = Label(panel, "", "GameFontHighlightSmall", 8, -200)
-    status:SetWidth(280)
-
-    local preview = Button(panel, "Vorschau zeigen", 140, function() ns.PreviewCombatText() end)
-    preview:SetPoint("TOPLEFT", 8, -246)
-    local moveHint = Label(panel,
-        "Die Bereiche verschiebst du an den blauen Leisten, solange die Rahmen nicht gesperrt sind (Reiter „Anzeige“).",
-        "GameFontDisableSmall", 8, -274)
-    moveHint:SetWidth(280)
-
-    Label(panel, "Schurke & Druide (Katze)", "GameFontNormalLarge", 8, -316)
-    Check(panel, "Finisher-Schaden auf den Aktionstasten anzeigen", 8, -336,
+local function BuildFinisherPanel(panel)
+    Label(panel, "Schurke & Druide (Katze)", "GameFontNormalLarge", 8, -4)
+    Check(panel, "Finisher-Schaden auf den Aktionstasten anzeigen", 8, -24,
         function() return ns.db.rogue.finisherDamage end,
-        function(v) ns.db.rogue.finisherDamage = v; if ns.UpdateFinisherDamage then ns.UpdateFinisherDamage() end end)
-    Slider(panel, "Schriftgröße auf den Tasten", 8, -364, 8, 20,
+        function(v) ns.db.rogue.finisherDamage = v; UpdateFinishers() end)
+    Slider(panel, "Schriftgröße auf den Tasten", 8, -52, 8, 20,
         function() return ns.db.rogue.fontSize end,
-        function(v) ns.db.rogue.fontSize = v; if ns.UpdateFinisherDamage then ns.UpdateFinisherDamage() end end)
-    local rogueHint = Label(panel,
-        "Ausweiden, Blutung, Wilder Biss und Zerfetzen zeigen den Schaden für deine Combo-Punkte laut Zauberbeschreibung "
-        .. "(ohne Angriffskraft und Talente).",
-        "GameFontDisableSmall", 8, -410)
-    rogueHint:SetWidth(280)
+        function(v) ns.db.rogue.fontSize = v; UpdateFinishers() end)
+    local hint = Label(panel,
+        "Ausweiden, Blutung, Wilder Biss und Zerfetzen zeigen oben auf der Taste den Schaden für deine "
+        .. "aktuellen Combo-Punkte laut Zauberbeschreibung (ohne Angriffskraft und Talente).",
+        "GameFontHighlightSmall", 8, -100)
+    hint:SetWidth(580)
 
-    local right = 310
-    Label(panel, "Anzeigen und Farbe", "GameFontNormalLarge", right, -4)
-    local y = -28
-    local lastGroup
-    for _, def in ipairs(ns.COMBAT_CATEGORIES) do
-        if def.group ~= lastGroup then
-            Label(panel, def.group == "damage" and "Schaden" or "Heilung", "GameFontNormal", right, y)
-            y = y - 20
-            lastGroup = def.group
-        end
-        local cat = s.categories[def.key]
-        Check(panel, "", right, y, function() return cat.show end, function(v) cat.show = v end)
-        ColorSwatch(panel, right + 28, y - 2, function() return cat.color end, function(c) cat.color = c end)
-        Label(panel, def.label, "GameFontHighlight", right + 56, y - 5)
-        y = y - 26
-    end
-    Check(panel, "Zauberschaden nach Magieschule färben", right, y - 6,
-        function() return s.schoolColors end, function(v) s.schoolColors = v end)
-
-    function panel:OnRefresh()
-        if ns.combatLogStatus == true then
-            status:SetText("|cff66ff66Kampflog verfügbar – eigene Kampfzahlen sind aktiv.|r")
-        elseif ns.combatLogStatus == false then
-            status:SetText("|cffff6666Dein Client lässt Addons das Kampflog nicht lesen. Eigene Kampfzahlen "
-                .. "sind hier leider nicht möglich, Blizzards Zahlen bleiben an.|r")
-        else
-            status:SetText("Kampflog wird geprüft, sobald im Kampf etwas passiert.")
-        end
-    end
+    Label(panel, "Farbige Kampfzahlen", "GameFontNormalLarge", 8, -160)
+    local note = Label(panel,
+        "Schadenszahlen nach Art einzufärben (Blutung, DoT, Heilung, HoT …) ist auf WoW Forever leider nicht möglich: "
+        .. "Das Spiel sperrt das Kampflog für Addons, und die Zahlen über den Gegnern zeichnet es selbst.",
+        "GameFontDisableSmall", 8, -182)
+    note:SetWidth(580)
 end
 
 ---------------------------------------------------------------------------
 -- Window and tabs
 ---------------------------------------------------------------------------
 
-local TAB_NAMES = { "Anzeige", "Klicks", "Tanks & Buffs", "Kampfzahlen" }
+local TAB_NAMES = { "Anzeige", "Klicks", "Tanks & Buffs", "Finisher" }
 
 local function SelectTab(index)
     for i, panel in ipairs(panels) do
@@ -673,7 +573,7 @@ local function CreateWindow()
     BuildDisplayPanel(panels[1])
     BuildClickPanel(panels[2])
     BuildTankBuffPanel(panels[3])
-    BuildCombatPanel(panels[4])
+    BuildFinisherPanel(panels[4])
 
     local close = Button(frame, "Schließen", 110, function() frame:Hide() end)
     close:SetPoint("BOTTOMRIGHT", -16, 14)
@@ -700,15 +600,6 @@ ns.ToggleOptions = ToggleWindow
 local function RunDiagnostics()
     ns.Print("Test – " .. (GetAddOnMetadata and GetAddOnMetadata("ForeverHeal", "Version")
         or (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("ForeverHeal", "Version")) or "?"))
-
-    local registration = ns.eventRegistration.COMBAT_LOG_EVENT_UNFILTERED
-    ns.Print("Kampflog angemeldet: " .. (registration == true and "ja" or ("nein – " .. tostring(registration))))
-    ns.Print("Kampflog-Ereignisse empfangen: " .. tostring(ns.combatLogEventCount or 0))
-    local status = ns.combatLogStatus == true and "funktioniert"
-        or ns.combatLogStatus == false and ("gesperrt – " .. tostring(ns.combatLogError))
-        or "noch nichts angekommen"
-    ns.Print("Kampflog-Status: " .. status)
-    ns.Print("Eigene Kampfzahlen eingeschaltet: " .. (ns.db.combatText.enabled and "ja" or "nein"))
 
     for _, line in ipairs(ns.RogueDiagnostics and ns.RogueDiagnostics() or {}) do
         ns.Print(line)

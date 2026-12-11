@@ -12,7 +12,6 @@ Zwei Addons für World of Warcraft **Forever** (Interface 16001).
 - Eigener Tank-Bereich (Tank-Rolle, Haupttank oder per Hand festgelegt)
 - Entfernbare Debuffs, Reichweite, eingehende Heilung, Aggro-Warnung ab einstellbarer Bedrohung
 - Buff-Knopf: ein Klick wirkt den nächsten fehlenden Buff; Paladine bekommen den passenden Segen je Klasse/Rolle
-- Eigene Kampfzahlen mit Farbe je Art (Nahkampf, Fähigkeiten, Zauber, Blutung, DoT, Fehlschläge, Heilung, HoT)
 - Schurken und Feral-Druiden: Finisher-Schaden für die aktuellen Combo-Punkte direkt auf den Aktionstasten
 
 ## Lebenszahlen
