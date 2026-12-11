@@ -792,8 +792,17 @@ local function BuildFinisherPanel(panel)
     ColorSwatch(panel, "Gift", 220, -234, function() return t.colors.poison end, function() end)
     Slider(panel, "Schriftgröße", 8, -264, 10, 36,
         function() return t.fontSize end, function(v) t.fontSize = v end)
-    local preview = Button(panel, "Vorschau", 100, function() if ns.PreviewTicks then ns.PreviewTicks() end end)
+    local preview = Button(panel, "Vorschau", 90, function() if ns.PreviewTicks then ns.PreviewTicks() end end)
     preview:SetPoint("TOPLEFT", 8, -312)
+    local place = Button(panel, "Position", 90, function() if ns.ToggleTickMover then ns.ToggleTickMover() end end)
+    place:SetPoint("LEFT", preview, "RIGHT", 6, 0)
+    local where = Button(panel, "", 90, function()
+        t.anchor = t.anchor == "gegner" and "fest" or "gegner"
+        panel:Refresh()
+    end)
+    where:SetPoint("LEFT", place, "RIGHT", 6, 0)
+    where.Refresh = function(self) self:SetText(t.anchor == "gegner" and "Am Gegner" or "Feste Stelle") end
+    table.insert(panel.controls, where)
     local tickHint = Label(panel,
         "Berechnet aus deinem Debuff am Ziel und dem Wert im Tooltip – keine echten Treffer "
         .. "(Widerstehen, Absorbieren oder Talente sieht das Addon nicht). Tipp: rechts Blizzards Ticks "

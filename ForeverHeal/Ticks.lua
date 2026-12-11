@@ -98,18 +98,61 @@ holder:SetSize(1, 1)
 holder:SetFrameStrata("HIGH")
 local pool, active = {}, {}
 
-local function PlaceHolder()
+-- Where the numbers appear: a fixed, movable spot (default) or above the
+-- target's nameplate if the game allows it.
+local function PlaceFixed()
+    local pos = ns.db.ticks.position
     holder:ClearAllPoints()
-    local plate
-    if C_NamePlate and C_NamePlate.GetNamePlateForUnit then
-        local ok, frame = pcall(C_NamePlate.GetNamePlateForUnit, "target")
-        if ok and frame then plate = frame end
+    holder:SetPoint("CENTER", UIParent, "CENTER", pos.x, pos.y)
+end
+
+local function PlaceHolder()
+    if ns.db.ticks.anchor == "gegner" and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+        local ok = pcall(function()
+            local plate = C_NamePlate.GetNamePlateForUnit("target")
+            if not plate or not plate:IsVisible() then error("no plate") end
+            holder:ClearAllPoints()
+            holder:SetPoint("BOTTOM", plate, "TOP", 0, 10)
+        end)
+        if ok then return end
     end
-    if plate then
-        holder:SetPoint("BOTTOM", plate, "TOP", 0, 10)
-    else
-        holder:SetPoint("CENTER", UIParent, "CENTER", 0, 140)
-    end
+    PlaceFixed()
+end
+
+-- A box to drag the fixed spot around (from the options).
+local moverBox = CreateFrame("Frame", nil, UIParent)
+moverBox:SetSize(160, 40)
+moverBox:SetFrameStrata("DIALOG")
+moverBox:SetMovable(true)
+moverBox:EnableMouse(true)
+moverBox:RegisterForDrag("LeftButton")
+moverBox:SetClampedToScreen(true)
+local moverBg = moverBox:CreateTexture(nil, "BACKGROUND")
+moverBg:SetAllPoints()
+moverBg:SetColorTexture(0.8, 0.1, 0.1, 0.5)
+local moverText = moverBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+moverText:SetPoint("CENTER")
+moverText:SetText("Tick-Zahlen\n(ziehen, Rechtsklick = fertig)")
+moverBox:SetScript("OnDragStart", moverBox.StartMoving)
+moverBox:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local cx, cy = self:GetCenter()
+    local ux, uy = UIParent:GetCenter()
+    local scale = self:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    ns.db.ticks.position = { x = math.floor(cx * scale - ux + 0.5), y = math.floor(cy * scale - uy + 0.5) }
+    PlaceFixed()
+end)
+moverBox:SetScript("OnMouseUp", function(self, button)
+    if button == "RightButton" then self:Hide() end
+end)
+moverBox:Hide()
+
+function ns.ToggleTickMover()
+    if moverBox:IsShown() then moverBox:Hide() return end
+    local pos = ns.db.ticks.position
+    moverBox:ClearAllPoints()
+    moverBox:SetPoint("CENTER", UIParent, "CENTER", pos.x, pos.y)
+    moverBox:Show()
 end
 
 local LIFE = 1.4
@@ -242,11 +285,18 @@ end
 
 local ticker = CreateFrame("Frame")
 local throttle = 0
+local RunTicks
+
 ticker:SetScript("OnUpdate", function(_, elapsed)
     throttle = throttle + elapsed
     if throttle < 0.05 then return end
     throttle = 0
     if not next(tracked) then return end
+    local ok, err = pcall(RunTicks)
+    if not ok then ns.ReportError(err) end
+end)
+
+function RunTicks()
     local now = GetTime()
     local placed = false
     for _, info in pairs(tracked) do
@@ -264,7 +314,7 @@ ticker:SetScript("OnUpdate", function(_, elapsed)
             due = info.start + info.nextTick * info.interval
         end
     end
-end)
+end
 
 -- Drop finished cast estimates.
 local function Cleanup()
@@ -507,6 +557,8 @@ function ns.TickDebug()
     end
     ns.Print(string.format("  Eigene DoT-Zauber erkannt: %d, daraus gestartet: %d, Combo-Punkte zuletzt: %d",
         stats2.casts, stats2.started, lastComboPoints))
+    ns.Print(string.format("  Angezeigte Tick-Zahlen bisher: %d (Ort: %s)", stats.shown,
+        ns.db.ticks.anchor == "gegner" and "am Gegner" or "feste Stelle"))
 end
 
 ns.On("UNIT_AURA", function(unit)
@@ -525,6 +577,7 @@ end
 -- A sample number, so the colors can be tried without a fight.
 function ns.PreviewTicks()
     PlaceHolder()
+    holder:Show()
     ShowNumber(47, "bleed")
     C_Timer.After(0.4, function() ShowNumber(63, "dot") end)
     C_Timer.After(0.8, function() ShowNumber(28, "poison") end)

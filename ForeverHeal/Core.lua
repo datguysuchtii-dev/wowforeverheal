@@ -52,6 +52,8 @@ ns.DEFAULTS = {
         enabled = true,       -- own numbers for the ticks of your bleeds/DoTs on the target
         showIcon = true,
         fontSize = 20,
+        anchor = "fest",      -- "fest" (movable spot) or "gegner" (target nameplate)
+        position = { x = 0, y = 160 },
         colors = {
             bleed = { 1, 0.15, 0.15 },
             dot = { 0.75, 0.4, 1 },
