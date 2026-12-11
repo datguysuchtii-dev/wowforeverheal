@@ -643,19 +643,35 @@ end
 -- Tank list
 ---------------------------------------------------------------------------
 
+-- The name exactly as Blizzard's group header compares it: the raid
+-- roster name in raids, otherwise "Name" or "Name-Server".
+local function RosterName(unit, raidIndex)
+    local name, server
+    if raidIndex then
+        name = GetRaidRosterInfo(raidIndex)
+    else
+        name, server = UnitName(unit)
+        if name and not IsSecret(name) and server and not IsSecret(server) and server ~= "" then
+            name = name .. "-" .. server
+        end
+    end
+    if name and not IsSecret(name) then return name end
+end
+
 function ns.UpdateTankList()
     if not ns.tankHeader then return end
     ns.RunOutOfCombat("tanks", function()
         local names = {}
         if ns.db.showTanks then
-            for _, unit in ipairs(ns.GroupUnits()) do
+            for index, unit in ipairs(ns.GroupUnits()) do
                 if ns.IsTank(unit) then
-                    local name = GetUnitName(unit, true)
-                    if name and not IsSecret(name) then names[#names + 1] = name end
+                    local name = RosterName(unit, IsInRaid() and index or nil)
+                    if name then names[#names + 1] = name end
                 end
             end
         end
-        ns.tankHeader:SetAttribute("nameList", table.concat(names, ","))
+        ns.tankNameList = table.concat(names, ",")
+        ns.tankHeader:SetAttribute("nameList", ns.tankNameList)
         ns.tankHeader:SetShown(ns.db.showTanks)
         ns.ApplyLock()
     end)

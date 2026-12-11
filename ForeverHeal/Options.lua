@@ -407,6 +407,13 @@ local function BuildTankBuffPanel(panel)
         db.manualTanks[name] = true
         TanksChanged()
         panel:Refresh()
+        local inGroup = UnitIsUnit("target", "player") or UnitInParty("target") or UnitInRaid("target")
+        if inGroup then
+            ns.Print(name .. " wird jetzt im Tank-Bereich angezeigt.")
+        else
+            ns.Print(name .. " ist als Tank gemerkt, ist aber nicht in deiner Gruppe. "
+                .. "Der Tank-Bereich zeigt nur Gruppenmitglieder – sobald ihr zusammen in einer Gruppe seid, erscheint der Rahmen.")
+        end
     end)
     markButton:SetPoint("TOPLEFT", 8, -136)
 
@@ -663,6 +670,22 @@ ns.ToggleOptions = ToggleWindow
 local function RunDiagnostics()
     ns.Print("Test – " .. (GetAddOnMetadata and GetAddOnMetadata("ForeverHeal", "Version")
         or (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("ForeverHeal", "Version")) or "?"))
+
+    local header = ns.tankHeader
+    if header then
+        local shownFrames = 0
+        for _, b in ipairs(ns.buttons) do
+            if b.header == header and b:IsVisible() then shownFrames = shownFrames + 1 end
+        end
+        local manual = {}
+        for name in pairs(ns.db.manualTanks) do manual[#manual + 1] = name end
+        ns.Print(string.format("Tank-Bereich: %s, sichtbar: %s, angezeigte Rahmen: %d",
+            ns.db.showTanks and "an" or "aus", header:IsVisible() and "ja" or "nein", shownFrames))
+        ns.Print("  Von Hand markiert: " .. (#manual > 0 and table.concat(manual, ", ") or "–"))
+        ns.Print("  Namensliste für den Bereich: " .. ((ns.tankNameList or "") ~= "" and ns.tankNameList or "(leer)"))
+        ns.Print("  In Gruppe: " .. (IsInRaid() and "Schlachtzug" or IsInGroup() and "Gruppe" or "alleine")
+            .. ", Alleine anzeigen: " .. (ns.db.showSolo and "an" or "aus"))
+    end
 
     for _, line in ipairs(ns.RogueDiagnostics and ns.RogueDiagnostics() or {}) do
         ns.Print(line)
