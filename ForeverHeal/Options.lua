@@ -767,26 +767,48 @@ local function BuildFinisherPanel(panel)
         "Ausweiden, Blutung, Wilder Biss und Zerfetzen zeigen oben auf der Taste den Schaden für deine "
         .. "aktuellen Combo-Punkte laut Zauberbeschreibung (ohne Angriffskraft und Talente).",
         "GameFontHighlightSmall", 8, -100)
-    hint:SetWidth(580)
+    hint:SetWidth(280)
 
-    Label(panel, "Blizzards Kampfzahlen", "GameFontNormalLarge", 8, -160)
+    -- Own tick numbers for bleeds and DoTs
+    local t = ns.db.ticks
+    local function Ticks() if ns.RefreshTicks then ns.RefreshTicks() end end
+    Label(panel, "Eigene Tick-Zahlen", "GameFontNormalLarge", 8, -160)
+    Check(panel, "Ticks deiner Blutungen und DoTs am Ziel anzeigen", 8, -180,
+        function() return t.enabled end, function(v) t.enabled = v; Ticks() end)
+    Check(panel, "Symbol der Fähigkeit hinter der Zahl", 8, -204,
+        function() return t.showIcon end, function(v) t.showIcon = v end)
+    ColorSwatch(panel, "Blutung", 12, -234, function() return t.colors.bleed end, function() end)
+    ColorSwatch(panel, "DoT (magisch)", 100, -234, function() return t.colors.dot end, function() end)
+    ColorSwatch(panel, "Gift", 220, -234, function() return t.colors.poison end, function() end)
+    Slider(panel, "Schriftgröße", 8, -264, 10, 36,
+        function() return t.fontSize end, function(v) t.fontSize = v end)
+    local preview = Button(panel, "Vorschau", 100, function() if ns.PreviewTicks then ns.PreviewTicks() end end)
+    preview:SetPoint("TOPLEFT", 8, -312)
+    local tickHint = Label(panel,
+        "Berechnet aus deinem Debuff am Ziel und dem Wert im Tooltip – keine echten Treffer "
+        .. "(Widerstehen, Absorbieren oder Talente sieht das Addon nicht). Tipp: rechts Blizzards Ticks "
+        .. "ausschalten, sonst siehst du sie doppelt.",
+        "GameFontDisableSmall", 8, -342)
+    tickHint:SetWidth(280)
+
+    local right = 310
+    Label(panel, "Blizzards Kampfzahlen", "GameFontNormalLarge", right, -4)
     local note = Label(panel,
-        "Einfärben nach Schadensart geht auf WoW Forever nicht (das Spiel sperrt das Kampflog für Addons). "
-        .. "Du kannst aber festlegen, welche Zahlen überhaupt erscheinen – z. B. Ticks ausblenden, "
-        .. "dann siehst du nur noch direkte Treffer.",
-        "GameFontDisableSmall", 8, -182)
-    note:SetWidth(580)
+        "Blizzards eigene Zahlen kann kein Addon einfärben (das Kampflog ist gesperrt). "
+        .. "Du kannst aber festlegen, welche davon erscheinen.",
+        "GameFontDisableSmall", right, -26)
+    note:SetWidth(280)
 
-    local y = -220
+    local y = -70
     for _, def in ipairs(BLIZZARD_NUMBER_CVARS) do
-        local check = Check(panel, def.label, 8, y,
+        local check = Check(panel, def.label, right, y,
             function() return GetCVarFlag(def.cvar) end,
             function(v) SetCVarFlag(def.cvar, v) end)
         check.cvar = def.cvar
         y = y - 26
     end
-    local missing = Label(panel, "", "GameFontDisableSmall", 8, y - 6)
-    missing:SetWidth(580)
+    local missing = Label(panel, "", "GameFontDisableSmall", right, y - 6)
+    missing:SetWidth(280)
 
     function panel:OnRefresh()
         local unavailable = {}
@@ -1003,6 +1025,10 @@ local function RunDiagnostics()
         ns.Print("  Namensliste für den Bereich: " .. ((ns.tankNameList or "") ~= "" and ns.tankNameList or "(leer)"))
         ns.Print("  In Gruppe: " .. (IsInRaid() and "Schlachtzug" or IsInGroup() and "Gruppe" or "alleine")
             .. ", Alleine anzeigen: " .. (ns.db.showSolo and "an" or "aus"))
+    end
+
+    for _, line in ipairs(ns.TickDiagnostics and ns.TickDiagnostics() or {}) do
+        ns.Print(line)
     end
 
     for _, line in ipairs(ns.CooldownDiagnostics and ns.CooldownDiagnostics() or {}) do

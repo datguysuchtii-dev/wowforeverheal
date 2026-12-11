@@ -48,6 +48,16 @@ ns.DEFAULTS = {
     },
     tankColorBars = false,
     skin = "schlicht",
+    ticks = {
+        enabled = true,       -- own numbers for the ticks of your bleeds/DoTs on the target
+        showIcon = true,
+        fontSize = 20,
+        colors = {
+            bleed = { 1, 0.15, 0.15 },
+            dot = { 0.75, 0.4, 1 },
+            poison = { 0.3, 0.9, 0.2 },
+        },
+    },
     cooldowns = {
         enabled = true,
         kinds = { def = true, heal = true, dmg = false },

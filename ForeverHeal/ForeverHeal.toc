@@ -2,7 +2,7 @@
 ## Title: ForeverHeal
 ## Notes: Übersichtliche Raid-Rahmen für Heiler mit Klick-Heilen, Tank-Bereich und Buff-Knopf. Optionen mit /foreverheal oder /fh.
 ## Author: Jan
-## Version: 0.5.0
+## Version: 0.6.0
 ## SavedVariables: ForeverHealDB
 ## Category: Healer
 
@@ -11,5 +11,6 @@ Frames.lua
 Clicks.lua
 Buffs.lua
 Cooldowns.lua
+Ticks.lua
 Rogue.lua
 Options.lua
