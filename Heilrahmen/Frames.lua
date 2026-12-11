@@ -1,0 +1,715 @@
+-- Heilrahmen frames: one secure group header for the whole group/raid and
+-- a second one for tanks. Each unit button shows health (with incoming
+-- heals), name, an urgent-heal pulse, dispellable debuffs, aggro and range.
+
+local _, ns = ...
+local IsSecret = ns.IsSecret
+
+local BAR_TEXTURE = "Interface\\Buttons\\WHITE8X8"
+local FONT = STANDARD_TEXT_FONT
+local MAX_DEBUFFS = 3
+
+local buttons = {}
+local headers = {}
+ns.buttons = buttons
+ns.headers = headers
+
+---------------------------------------------------------------------------
+-- Small helpers
+---------------------------------------------------------------------------
+
+-- A frame with four edge textures; color via :SetColor(r, g, b, a).
+local function CreateBorder(parent, size, inset)
+    local border = CreateFrame("Frame", nil, parent)
+    border:SetPoint("TOPLEFT", inset, -inset)
+    border:SetPoint("BOTTOMRIGHT", -inset, inset)
+    local edges = {}
+    for i = 1, 4 do
+        edges[i] = border:CreateTexture(nil, "OVERLAY")
+    end
+    edges[1]:SetPoint("TOPLEFT"); edges[1]:SetPoint("TOPRIGHT"); edges[1]:SetHeight(size)
+    edges[2]:SetPoint("BOTTOMLEFT"); edges[2]:SetPoint("BOTTOMRIGHT"); edges[2]:SetHeight(size)
+    edges[3]:SetPoint("TOPLEFT"); edges[3]:SetPoint("BOTTOMLEFT"); edges[3]:SetWidth(size)
+    edges[4]:SetPoint("TOPRIGHT"); edges[4]:SetPoint("BOTTOMRIGHT"); edges[4]:SetWidth(size)
+    function border:SetColor(r, g, b, a)
+        for _, edge in ipairs(edges) do edge:SetColorTexture(r, g, b, a or 1) end
+    end
+    return border
+end
+
+local function Short(n)
+    if n >= 1e6 then
+        return (string.format("%.1fM", n / 1e6):gsub("%.", ","))
+    elseif n >= 1e4 then
+        return string.format("%.0fk", n / 1e3)
+    elseif n >= 1e3 then
+        return (string.format("%.1fk", n / 1e3):gsub("%.", ","))
+    end
+    return tostring(math.floor(n + 0.5))
+end
+
+local function SafeAbbreviate(value)
+    if not AbbreviateNumbers then return nil end
+    local ok, text = pcall(AbbreviateNumbers, value)
+    if ok then return text end
+end
+
+local function SecretPercentText(unit)
+    if not UnitHealthPercent then return nil end
+    local curve = CurveConstants and CurveConstants.ScaleTo100
+    local ok, pct = pcall(UnitHealthPercent, unit, false, curve)
+    if not ok or pct == nil then return nil end
+    local okFmt, text = pcall(string.format, "%.0f%%", pct)
+    if okFmt then return text end
+end
+
+local function HealthText(unit)
+    local mode = ns.db.textMode
+    if mode == "keine" then return nil end
+    local hp, maxHp = UnitHealth(unit), UnitHealthMax(unit)
+
+    if not IsSecret(hp) and not IsSecret(maxHp) then
+        if not maxHp or maxHp <= 0 then return nil end
+        local pct = math.floor(hp / maxHp * 100 + 0.5)
+        if hp < maxHp and pct >= 100 then pct = 99 end
+        if hp > 0 and pct <= 0 then pct = 1 end
+        if mode == "prozent" then
+            return pct .. "%"
+        elseif mode == "zahl" then
+            return Short(hp)
+        elseif mode == "defizit" then
+            local deficit = maxHp - hp
+            if deficit <= 0 then return "" end
+            return "-" .. Short(deficit)
+        end
+        return Short(hp) .. " · " .. pct .. "%"
+    end
+
+    -- Secret values: let Blizzard functions do the formatting.
+    if mode == "prozent" then
+        return SecretPercentText(unit)
+    elseif mode == "zahl" then
+        return SafeAbbreviate(hp)
+    elseif mode == "defizit" then
+        if UnitHealthMissing then
+            local ok, missing = pcall(UnitHealthMissing, unit)
+            local text = ok and SafeAbbreviate(missing)
+            if text then
+                local okFmt, s = pcall(string.format, "-%s", text)
+                if okFmt then return s end
+            end
+        end
+        return SecretPercentText(unit)
+    end
+    local number, pct = SafeAbbreviate(hp), SecretPercentText(unit)
+    if number and pct then
+        local ok, s = pcall(string.format, "%s · %s", number, pct)
+        if ok then return s end
+    end
+    return number or pct
+end
+
+local function SafeSetText(fontString, text)
+    if text == nil then
+        fontString:SetText("")
+    elseif not pcall(fontString.SetText, fontString, text) then
+        fontString:SetText("")
+    end
+end
+
+local function IsTrue(value)
+    return not IsSecret(value) and value and true or false
+end
+
+---------------------------------------------------------------------------
+-- Urgent heal effect
+---------------------------------------------------------------------------
+
+local urgentCurve, urgentCurveFor
+
+-- With secret health we cannot compare, so we ask Blizzard to map the
+-- health percentage through a step curve: 1 below the threshold, 0 above.
+local function GetUrgentCurve()
+    local threshold = ns.db.urgentThreshold / 100
+    if urgentCurve and urgentCurveFor == threshold then return urgentCurve end
+    if not (C_CurveUtil and C_CurveUtil.CreateCurve) then return nil end
+    local ok, curve = pcall(C_CurveUtil.CreateCurve)
+    if not ok or not curve then return nil end
+    local built = pcall(function()
+        if curve.SetType and Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step then
+            curve:SetType(Enum.LuaCurveType.Step)
+        end
+        curve:AddPoint(0, 1)
+        curve:AddPoint(threshold, 0)
+        curve:AddPoint(1, 0)
+    end)
+    if not built then return nil end
+    urgentCurve, urgentCurveFor = curve, threshold
+    return curve
+end
+
+local function UpdateUrgent(b, unit, hp, maxHp, alive)
+    if not alive then
+        b.urgent:SetAlpha(0)
+        return
+    end
+    if not IsSecret(hp) and not IsSecret(maxHp) then
+        local low = maxHp and maxHp > 0 and hp / maxHp * 100 < ns.db.urgentThreshold
+        b.urgent:SetAlpha(low and 1 or 0)
+        return
+    end
+    local curve = GetUrgentCurve()
+    if curve and UnitHealthPercent then
+        local ok, alpha = pcall(UnitHealthPercent, unit, false, curve)
+        if ok and alpha ~= nil and pcall(b.urgent.SetAlpha, b.urgent, alpha) then
+            return
+        end
+    end
+    b.urgent:SetAlpha(0)
+end
+
+---------------------------------------------------------------------------
+-- Updates
+---------------------------------------------------------------------------
+
+local function UpdateName(b)
+    local unit = b.unit
+    SafeSetText(b.nameText, UnitName(unit))
+    local _, class = UnitClass(unit)
+    local color = class and not IsSecret(class) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if ns.db.classColors and color then
+        b.health:SetStatusBarColor(color.r * 0.85, color.g * 0.85, color.b * 0.85)
+        b.nameText:SetTextColor(1, 1, 1)
+    else
+        b.health:SetStatusBarColor(0.2, 0.65, 0.25)
+        if color then
+            b.nameText:SetTextColor(color.r, color.g, color.b)
+        else
+            b.nameText:SetTextColor(1, 1, 1)
+        end
+    end
+end
+
+local function UpdateHealth(b)
+    local unit = b.unit
+    local hp, maxHp = UnitHealth(unit), UnitHealthMax(unit)
+    pcall(b.health.SetMinMaxValues, b.health, 0, maxHp)
+    pcall(b.health.SetValue, b.health, hp)
+
+    if ns.db.showIncoming and UnitGetIncomingHeals then
+        local incoming = UnitGetIncomingHeals(unit)
+        pcall(b.incoming.SetMinMaxValues, b.incoming, 0, maxHp)
+        if not pcall(b.incoming.SetValue, b.incoming, incoming or 0) then
+            b.incoming:SetValue(0)
+        end
+        b.incoming:Show()
+    else
+        b.incoming:Hide()
+    end
+
+    local connected = UnitIsConnected(unit)
+    local alive = true
+    if not IsSecret(connected) and not connected then
+        b.healthText:SetText("Offline")
+        b.healthText:SetTextColor(0.6, 0.6, 0.6)
+        alive = false
+    elseif IsTrue(UnitIsGhost(unit)) then
+        b.healthText:SetText("Geist")
+        b.healthText:SetTextColor(0.8, 0.8, 0.8)
+        alive = false
+    elseif IsTrue(UnitIsDead(unit)) then
+        b.healthText:SetText("Tot")
+        b.healthText:SetTextColor(1, 0.3, 0.3)
+        alive = false
+    else
+        b.healthText:SetTextColor(1, 1, 1)
+        SafeSetText(b.healthText, HealthText(unit))
+    end
+    UpdateUrgent(b, unit, hp, maxHp, alive)
+end
+
+local function UpdateAuras(b)
+    local unit = b.unit
+    local shown = 0
+    if ns.db.showDebuffs and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        for i = 1, 40 do
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HARMFUL|RAID")
+            if not ok or not aura then break end
+            shown = shown + 1
+            local icon = b.debuffs[shown]
+            pcall(icon.texture.SetTexture, icon.texture, aura.icon)
+            local dispelType = aura.dispelName
+            if IsSecret(dispelType) or not dispelType then dispelType = "none" end
+            local color = DebuffTypeColor and (DebuffTypeColor[dispelType] or DebuffTypeColor.none)
+                or { r = 0.8, g = 0, b = 0 }
+            icon.background:SetColorTexture(color.r, color.g, color.b)
+            icon:Show()
+            if shown == 1 then
+                b.dispelBorder:SetColor(color.r, color.g, color.b, 1)
+            end
+            if shown >= MAX_DEBUFFS then break end
+        end
+    end
+    for i = shown + 1, MAX_DEBUFFS do
+        b.debuffs[i]:Hide()
+    end
+    b.dispelBorder:SetShown(shown > 0)
+end
+
+-- 0 = nothing, 1 = threat above the threshold, 2 = has aggro
+local function ThreatLevel(unit)
+    local status = UnitThreatSituation(unit)
+    if IsSecret(status) then return 0 end
+    if status and status >= 2 then return 2 end
+    if status == 1 then return 1 end
+    if not UnitDetailedThreatSituation then return 0 end
+    for _, mob in ipairs({ unit .. "target", "target" }) do
+        if UnitExists(mob) and IsTrue(UnitCanAttack(unit, mob)) then
+            local ok, _, _, scaled = pcall(UnitDetailedThreatSituation, unit, mob)
+            if ok and scaled and not IsSecret(scaled) and scaled >= ns.db.aggroThreshold then
+                return 1
+            end
+        end
+    end
+    return 0
+end
+
+local function UpdateThreat(b)
+    local level = 0
+    if ns.db.aggroEnabled and not (ns.db.aggroIgnoreTanks and ns.IsTank(b.unit)) then
+        level = ThreatLevel(b.unit)
+    end
+    if level == 2 then
+        b.aggroBorder:SetColor(1, 0.1, 0.1, 1)
+        b.aggroBorder:Show()
+    elseif level == 1 then
+        b.aggroBorder:SetColor(1, 0.65, 0, 1)
+        b.aggroBorder:Show()
+    else
+        b.aggroBorder:Hide()
+    end
+end
+
+local function UpdateRange(b)
+    local unit = b.unit
+    local faded = ns.db.rangeAlpha / 100
+    if not ns.db.rangeFade or IsTrue(UnitIsUnit(unit, "player")) then
+        b:SetAlpha(1)
+        return
+    end
+    local connected = UnitIsConnected(unit)
+    if not IsSecret(connected) and not connected then
+        b:SetAlpha(faded)
+        return
+    end
+    local inRange, checked = UnitInRange(unit)
+    if IsSecret(inRange) or IsSecret(checked) then
+        if b.SetAlphaFromBoolean and pcall(b.SetAlphaFromBoolean, b, inRange, 1, faded) then return end
+        b:SetAlpha(1)
+        return
+    end
+    if checked and not inRange then
+        b:SetAlpha(faded)
+    else
+        b:SetAlpha(1)
+    end
+end
+
+local function UpdateTarget(b)
+    b.targetBorder:SetShown(IsTrue(UnitIsUnit(b.unit, "target")))
+end
+
+local function HasUnit(b)
+    return b.unit and b:IsVisible() and UnitExists(b.unit)
+end
+
+function ns.UpdateButton(b)
+    if not HasUnit(b) then return end
+    UpdateName(b)
+    UpdateHealth(b)
+    UpdateAuras(b)
+    UpdateThreat(b)
+    UpdateRange(b)
+    UpdateTarget(b)
+end
+
+function ns.UpdateAllButtons()
+    for _, b in ipairs(buttons) do
+        ns.UpdateButton(b)
+    end
+end
+
+local function ForUnit(unit, fn)
+    if not unit or IsSecret(unit) then return end
+    for _, b in ipairs(buttons) do
+        if b.unit == unit and HasUnit(b) then fn(b) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Button creation and layout
+---------------------------------------------------------------------------
+
+local function ApplyButtonFonts(b)
+    local height = b:GetHeight()
+    local nameSize = math.max(8, math.floor(height * 0.28 + 0.5))
+    local textSize = math.max(7, math.floor(height * 0.26 + 0.5))
+    b.nameText:SetFont(FONT, nameSize, "OUTLINE")
+    b.healthText:SetFont(FONT, textSize, "OUTLINE")
+    b.nameText:SetWidth(b:GetWidth() - 6)
+    b.nameText:ClearAllPoints()
+    if ns.db.textMode == "keine" then
+        b.nameText:SetPoint("CENTER", 0, 0)
+        b.healthText:Hide()
+    else
+        b.nameText:SetPoint("CENTER", 0, height * 0.16)
+        b.healthText:SetPoint("CENTER", 0, -height * 0.18)
+        b.healthText:Show()
+    end
+    local iconSize = math.max(8, math.floor(height * 0.3))
+    for _, icon in ipairs(b.debuffs) do
+        icon:SetSize(iconSize, iconSize)
+    end
+end
+
+local function InitButton(b, header)
+    if b.hrInit then return end
+    b.hrInit = true
+    b.header = header
+    buttons[#buttons + 1] = b
+
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(b)
+    bg:SetColorTexture(0, 0, 0, 0.8)
+
+    local health = CreateFrame("StatusBar", nil, b)
+    health:SetPoint("TOPLEFT", 1, -1)
+    health:SetPoint("BOTTOMRIGHT", -1, 1)
+    health:SetStatusBarTexture(BAR_TEXTURE)
+    health:SetMinMaxValues(0, 1)
+    health:SetValue(1)
+    local missing = health:CreateTexture(nil, "BACKGROUND")
+    missing:SetAllPoints(health)
+    missing:SetColorTexture(0.12, 0.12, 0.12, 1)
+    b.health = health
+
+    -- Incoming heals: a second bar that starts where the health fill ends.
+    -- It is clipped at the end of the health bar, so no math is needed.
+    local clip = CreateFrame("Frame", nil, health)
+    clip:SetAllPoints(health)
+    clip:SetClipsChildren(true)
+    local incoming = CreateFrame("StatusBar", nil, clip)
+    incoming:SetStatusBarTexture(BAR_TEXTURE)
+    incoming:SetStatusBarColor(0.4, 1, 0.4, 0.5)
+    local fill = health:GetStatusBarTexture()
+    incoming:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+    incoming:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT")
+    incoming:SetWidth(math.max(1, health:GetWidth()))
+    incoming:SetMinMaxValues(0, 1)
+    incoming:SetValue(0)
+    health:SetScript("OnSizeChanged", function(_, width) incoming:SetWidth(math.max(1, width)) end)
+    b.incoming = incoming
+
+    local overlay = CreateFrame("Frame", nil, b)
+    overlay:SetAllPoints(b)
+    overlay:SetFrameLevel(health:GetFrameLevel() + 5)
+
+    b.nameText = overlay:CreateFontString(nil, "OVERLAY")
+    b.nameText:SetWordWrap(false)
+    b.nameText:SetJustifyH("CENTER")
+    b.healthText = overlay:CreateFontString(nil, "OVERLAY")
+    b.healthText:SetJustifyH("CENTER")
+
+    -- Urgent effect: outer frame alpha = "is health low", inner frame pulses.
+    local urgent = CreateFrame("Frame", nil, b)
+    urgent:SetAllPoints(b)
+    urgent:SetFrameLevel(overlay:GetFrameLevel() - 1)
+    urgent:SetAlpha(0)
+    local pulse = CreateFrame("Frame", nil, urgent)
+    pulse:SetAllPoints(urgent)
+    local tint = pulse:CreateTexture(nil, "ARTWORK")
+    tint:SetPoint("TOPLEFT", 1, -1)
+    tint:SetPoint("BOTTOMRIGHT", -1, 1)
+    tint:SetColorTexture(1, 0, 0, 0.22)
+    local urgentBorder = CreateBorder(pulse, 2, 0)
+    urgentBorder:SetColor(1, 0.15, 0.15, 1)
+    local anim = pulse:CreateAnimationGroup()
+    anim:SetLooping("BOUNCE")
+    local fade = anim:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0.2)
+    fade:SetDuration(0.45)
+    anim:Play()
+    b.urgent = urgent
+
+    b.dispelBorder = CreateBorder(overlay, 2, 2)
+    b.dispelBorder:Hide()
+    b.aggroBorder = CreateBorder(overlay, 2, 0)
+    b.aggroBorder:Hide()
+    b.targetBorder = CreateBorder(overlay, 1, 0)
+    b.targetBorder:SetColor(1, 1, 1, 0.9)
+    b.targetBorder:Hide()
+
+    b.debuffs = {}
+    for i = 1, MAX_DEBUFFS do
+        local icon = CreateFrame("Frame", nil, overlay)
+        icon:SetSize(12, 12)
+        if i == 1 then
+            icon:SetPoint("BOTTOMRIGHT", -3, 3)
+        else
+            icon:SetPoint("RIGHT", b.debuffs[i - 1], "LEFT", -1, 0)
+        end
+        icon.background = icon:CreateTexture(nil, "BACKGROUND")
+        icon.background:SetAllPoints(icon)
+        icon.texture = icon:CreateTexture(nil, "ARTWORK")
+        icon.texture:SetPoint("TOPLEFT", 1, -1)
+        icon.texture:SetPoint("BOTTOMRIGHT", -1, 1)
+        icon.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        icon:Hide()
+        b.debuffs[i] = icon
+    end
+
+    b:HookScript("OnAttributeChanged", function(self, name, value)
+        if name == "unit" then
+            self.unit = value
+            ns.UpdateButton(self)
+        end
+    end)
+    b:HookScript("OnShow", ns.UpdateButton)
+    b:HookScript("OnSizeChanged", ApplyButtonFonts)
+    b:HookScript("OnEnter", function(self)
+        if not self.unit then return end
+        GameTooltip_SetDefaultAnchor(GameTooltip, self)
+        GameTooltip:SetUnit(self.unit)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
+    b.unit = b:GetAttribute("unit")
+    ApplyButtonFonts(b)
+    ns.RunOutOfCombat("clicks-" .. b:GetName(), function()
+        b:RegisterForClicks("AnyDown", "AnyUp")
+        if ns.SetupButtonClicks then ns.SetupButtonClicks(b) end
+    end)
+    ns.UpdateButton(b)
+end
+
+local function ButtonSize(header)
+    local layout = ns.db.layout
+    local scale = header.isTank and ns.db.tankScale / 100 or 1
+    return math.floor(layout.width * scale + 0.5), math.floor(layout.height * scale + 0.5)
+end
+
+local function ApplyHeaderLayout(header)
+    local layout = ns.db.layout
+    local width, height = ButtonSize(header)
+    header:SetAttribute("hr-width", width)
+    header:SetAttribute("hr-height", height)
+    header:SetAttribute("yOffset", -layout.spacing)
+    header:SetAttribute("columnSpacing", layout.spacing)
+    header:SetAttribute("showSolo", ns.db.showSolo)
+    header:SetScale(layout.scale / 100)
+    for _, b in ipairs(buttons) do
+        if b.header == header then
+            b:SetSize(width, height)
+            ApplyButtonFonts(b)
+        end
+    end
+    -- Changing an attribute makes the header lay out its buttons again.
+    header:SetAttribute("unitsPerColumn", 5)
+end
+
+---------------------------------------------------------------------------
+-- Moving the frames (only out of combat)
+---------------------------------------------------------------------------
+
+local function ApplyPosition(header)
+    local pos = header.isTank and ns.db.tankPosition or ns.db.position
+    local scale = header:GetScale()
+    header:ClearAllPoints()
+    if pos then
+        header:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x / scale, pos.y / scale)
+    elseif header.isTank then
+        header:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 30 / scale, -150 / scale)
+    else
+        header:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 30 / scale, -330 / scale)
+    end
+end
+
+local function CreateMover(header, label)
+    local mover = CreateFrame("Frame", nil, UIParent)
+    mover:SetSize(170, 18)
+    mover:SetPoint("BOTTOMLEFT", header, "TOPLEFT", 0, 2)
+    mover:SetFrameStrata("HIGH")
+    mover:EnableMouse(true)
+    mover:SetMovable(true)
+    mover:SetClampedToScreen(true)
+    mover:RegisterForDrag("LeftButton")
+    local bg = mover:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(mover)
+    bg:SetColorTexture(0.1, 0.4, 0.8, 0.85)
+    local text = mover:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    text:SetPoint("CENTER")
+    text:SetText(label)
+    mover:SetScript("OnDragStart", function(self)
+        if InCombatLockdown() then return end
+        self:StartMoving()
+    end)
+    mover:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local pos = { x = self:GetLeft(), y = self:GetBottom() - 2 }
+        if header.isTank then ns.db.tankPosition = pos else ns.db.position = pos end
+        ns.RunOutOfCombat("position", function()
+            ApplyPosition(header)
+            self:ClearAllPoints()
+            self:SetPoint("BOTTOMLEFT", header, "TOPLEFT", 0, 2)
+        end)
+    end)
+    header.mover = mover
+end
+
+function ns.ApplyLock()
+    for _, header in ipairs(headers) do
+        local show = not ns.db.locked and (not header.isTank or ns.db.showTanks)
+        header.mover:SetShown(show)
+    end
+end
+
+---------------------------------------------------------------------------
+-- Headers
+---------------------------------------------------------------------------
+
+local INIT_SNIPPET = [[
+    local header = self:GetParent()
+    self:SetWidth(header:GetAttribute("hr-width"))
+    self:SetHeight(header:GetAttribute("hr-height"))
+    self:SetAttribute("type1", "target")
+    self:SetAttribute("type2", "togglemenu")
+    header:CallMethod("InitButton", self:GetName())
+]]
+
+local function CreateHeader(name, isTank, maxButtons)
+    local header = CreateFrame("Frame", name, UIParent, "SecureGroupHeaderTemplate")
+    header.isTank = isTank
+    header.InitButton = function(self, buttonName)
+        local b = _G[buttonName]
+        if b then InitButton(b, self) end
+    end
+
+    header:SetAttribute("template", "SecureActionButtonTemplate")
+    header:SetAttribute("templateType", "Button")
+    header:SetAttribute("showRaid", true)
+    header:SetAttribute("showParty", true)
+    header:SetAttribute("showPlayer", true)
+    header:SetAttribute("point", "TOP")
+    header:SetAttribute("xOffset", 0)
+    header:SetAttribute("columnAnchorPoint", "LEFT")
+    header:SetAttribute("unitsPerColumn", 5)
+    header:SetAttribute("maxColumns", isTank and 2 or 8)
+    if isTank then
+        header:SetAttribute("nameList", "")
+    else
+        header:SetAttribute("groupBy", "GROUP")
+        header:SetAttribute("groupingOrder", "1,2,3,4,5,6,7,8")
+    end
+    headers[#headers + 1] = header
+
+    ApplyHeaderLayout(header)
+    header:SetAttribute("initialConfigFunction", INIT_SNIPPET)
+    ApplyPosition(header)
+    CreateMover(header, isTank and "Heilrahmen – Tanks" or "Heilrahmen – Gruppe")
+
+    -- Create all buttons right away (out of combat), so nobody joining the
+    -- raid during a fight ends up without working click-casting.
+    header:SetAttribute("startingIndex", -(maxButtons - 1))
+    header:Show()
+    header:SetAttribute("startingIndex", 1)
+    return header
+end
+
+---------------------------------------------------------------------------
+-- Tank list
+---------------------------------------------------------------------------
+
+function ns.UpdateTankList()
+    if not ns.tankHeader then return end
+    ns.RunOutOfCombat("tanks", function()
+        local names = {}
+        if ns.db.showTanks then
+            for _, unit in ipairs(ns.GroupUnits()) do
+                if ns.IsTank(unit) then
+                    local name = GetUnitName(unit, true)
+                    if name and not IsSecret(name) then names[#names + 1] = name end
+                end
+            end
+        end
+        ns.tankHeader:SetAttribute("nameList", table.concat(names, ","))
+        ns.tankHeader:SetShown(ns.db.showTanks)
+        ns.ApplyLock()
+    end)
+end
+
+---------------------------------------------------------------------------
+-- Public layout API (used by the options window)
+---------------------------------------------------------------------------
+
+function ns.ApplyLayout()
+    return ns.RunOutOfCombat("layout", function()
+        for _, header in ipairs(headers) do
+            ApplyHeaderLayout(header)
+            ApplyPosition(header)
+        end
+        ns.UpdateAllButtons()
+    end)
+end
+
+function ns.RefreshVisuals()
+    urgentCurve = nil
+    for _, b in ipairs(buttons) do
+        ApplyButtonFonts(b)
+    end
+    ns.UpdateAllButtons()
+end
+
+---------------------------------------------------------------------------
+-- Setup and events
+---------------------------------------------------------------------------
+
+table.insert(ns.loginTasks, function()
+    ns.raidHeader = CreateHeader("HeilrahmenGroupHeader", false, 40)
+    ns.tankHeader = CreateHeader("HeilrahmenTankHeader", true, 5)
+    ns.UpdateTankList()
+    ns.ApplyLock()
+    ns.UpdateAllButtons()
+
+    C_Timer.NewTicker(0.25, function()
+        for _, b in ipairs(buttons) do
+            if HasUnit(b) then
+                UpdateRange(b)
+                UpdateThreat(b)
+            end
+        end
+    end)
+end)
+
+local function OnHealthEvent(unit) ForUnit(unit, UpdateHealth) end
+ns.On("UNIT_HEALTH", OnHealthEvent)
+ns.On("UNIT_MAXHEALTH", OnHealthEvent)
+ns.On("UNIT_HEAL_PREDICTION", OnHealthEvent)
+ns.On("UNIT_CONNECTION", OnHealthEvent)
+ns.On("UNIT_FLAGS", OnHealthEvent)
+ns.On("UNIT_AURA", function(unit) ForUnit(unit, UpdateAuras) end)
+ns.On("UNIT_NAME_UPDATE", function(unit) ForUnit(unit, UpdateName) end)
+ns.On("PLAYER_TARGET_CHANGED", function()
+    for _, b in ipairs(buttons) do
+        if HasUnit(b) then UpdateTarget(b) end
+    end
+end)
+
+local function OnRosterChanged()
+    ns.UpdateTankList()
+    ns.UpdateAllButtons()
+end
+ns.On("GROUP_ROSTER_UPDATE", OnRosterChanged)
+ns.On("PLAYER_ROLES_ASSIGNED", OnRosterChanged)
+ns.On("PLAYER_ENTERING_WORLD", OnRosterChanged)

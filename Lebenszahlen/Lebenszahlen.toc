@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: Lebenszahlen
+## Notes: Zeigt das Leben von Ziel, Fokus, Bossen und Namensplaketten als Zahl und Prozent.
+## Author: Jan
+## Version: 0.2.0
+## SavedVariables: LebenszahlenDB
+## Category: Unit Frames
+
+Lebenszahlen.lua
+Options.lua

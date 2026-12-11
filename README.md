@@ -1,0 +1,23 @@
+# WoW Forever Addons
+
+Zwei Addons für World of Warcraft **Forever** (Interface 16001).
+
+## Heilrahmen
+
+Übersichtliche Raid-Rahmen für Heiler als Ersatz für HealBot. Optionen mit `/heil`.
+
+- Leben als Prozent, Zahl, Defizit oder Zahl + Prozent
+- Klick-Heilen: Maustasten 1–5 mit Shift/Strg/Alt sowie frei wählbare Tastatur-Tasten (beim Darüberfahren mit der Maus)
+- Rotes Pulsieren bei dringend benötigter Heilung (Schwelle einstellbar)
+- Eigener Tank-Bereich (Tank-Rolle, Haupttank oder per Hand festgelegt)
+- Entfernbare Debuffs, Reichweite, eingehende Heilung, Aggro-Warnung ab einstellbarer Bedrohung
+- Buff-Knopf: ein Klick wirkt den nächsten fehlenden Buff; Paladine bekommen den passenden Segen je Klasse/Rolle
+
+## Lebenszahlen
+
+Zeigt das Leben von Ziel, Fokus, Bossen und Namensplaketten als Zahl und/oder Prozent. Optionen mit `/life`.
+
+## Installation
+
+Den Ordner `Heilrahmen` und/oder `Lebenszahlen` nach
+`World of Warcraft\_forever_\Interface\AddOns\` kopieren und das Spiel neu starten.
