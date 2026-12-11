@@ -1,4 +1,4 @@
--- Heilrahmen buff button: one click casts the next missing buff on the next
+-- ForeverHeal buff button: one click casts the next missing buff on the next
 -- group member that needs it. Paladins get the most useful blessing per
 -- target (by class and tank role). The button can only be prepared out of
 -- combat, which is when buffing happens anyway.
@@ -231,7 +231,7 @@ end
 
 local function ShowTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Heilrahmen – Buff-Knopf")
+    GameTooltip:AddLine("ForeverHeal – Buff-Knopf")
     local nextCast = self.nextCast
     if nextCast then
         GameTooltip:AddLine(string.format("Nächster: %s auf %s",
@@ -262,7 +262,7 @@ local function ShowTooltip(self)
 end
 
 local function CreateButton()
-    button = CreateFrame("Button", "HeilrahmenBuffButton", UIParent, "SecureActionButtonTemplate")
+    button = CreateFrame("Button", "ForeverHealBuffButton", UIParent, "SecureActionButtonTemplate")
     button:SetSize(38, 38)
     button:SetFrameStrata("MEDIUM")
     button:RegisterForClicks("AnyDown", "AnyUp")
@@ -393,5 +393,5 @@ ns.On("SPELLS_CHANGED", function()
 end)
 ns.On("PLAYER_ENTERING_WORLD", RequestRefresh)
 
-BINDING_HEADER_HEILRAHMEN = "Heilrahmen"
-_G["BINDING_NAME_CLICK HeilrahmenBuffButton:LeftButton"] = "Nächsten Buff wirken"
+BINDING_HEADER_FOREVERHEAL = "ForeverHeal"
+_G["BINDING_NAME_CLICK ForeverHealBuffButton:LeftButton"] = "Nächsten Buff wirken"

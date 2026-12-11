@@ -1,4 +1,4 @@
--- Heilrahmen options window (/heil) with three tabs:
+-- ForeverHeal options window (/foreverheal, /fh) with three tabs:
 -- "Anzeige", "Klicks" and "Tanks & Buffs". Changes apply immediately;
 -- things that are locked in combat are applied when combat ends.
 
@@ -223,7 +223,7 @@ end
 
 local function BuildClickPanel(panel)
     local intro = Label(panel,
-        "Lege fest, was ein Klick oder eine Taste auf einem Heilrahmen macht. Tastatur-Tasten wirken, "
+        "Lege fest, was ein Klick oder eine Taste auf einem ForeverHeal-Rahmen macht. Tastatur-Tasten wirken, "
         .. "solange die Maus über einem Rahmen steht. Zauber per Name eintippen oder aus dem Zauberbuch "
         .. "auf das Feld ziehen (z. B. „Heilung(Rang 2)“ für einen bestimmten Rang).",
         "GameFontHighlightSmall", 8, -4)
@@ -459,7 +459,7 @@ local function BuildTankBuffPanel(panel)
 
     local keyInfo = Label(panel,
         "Shift + Ziehen verschiebt den Knopf. Eine Taste dafür gibt es unter Optionen → Tastenbelegung → "
-        .. "AddOns → Heilrahmen.",
+        .. "AddOns → ForeverHeal.",
         "GameFontDisableSmall", right, -320)
     keyInfo:SetWidth(280)
 
@@ -506,9 +506,9 @@ local function SelectTab(index)
 end
 
 local function CreateWindow()
-    local ok, frame = pcall(CreateFrame, "Frame", "HeilrahmenOptionsFrame", UIParent, "BasicFrameTemplateWithInset")
+    local ok, frame = pcall(CreateFrame, "Frame", "ForeverHealOptionsFrame", UIParent, "BasicFrameTemplateWithInset")
     if not ok then
-        frame = CreateFrame("Frame", "HeilrahmenOptionsFramePlain", UIParent)
+        frame = CreateFrame("Frame", "ForeverHealOptionsFramePlain", UIParent)
     end
     if not frame.CloseButton then
         local bg = frame:CreateTexture(nil, "BACKGROUND")
@@ -529,7 +529,7 @@ local function CreateWindow()
     frame:Hide()
     tinsert(UISpecialFrames, frame:GetName())
 
-    local title = Label(frame, "Heilrahmen – Optionen", "GameFontNormal")
+    local title = Label(frame, "ForeverHeal – Optionen", "GameFontNormal")
     title:SetPoint("TOP", 0, -6)
 
     for i, name in ipairs(TAB_NAMES) do
@@ -561,6 +561,6 @@ end
 
 ns.ToggleOptions = ToggleWindow
 
-SLASH_HEILRAHMEN1 = "/heil"
-SLASH_HEILRAHMEN2 = "/heilrahmen"
-SlashCmdList.HEILRAHMEN = ToggleWindow
+SLASH_FOREVERHEAL1 = "/foreverheal"
+SLASH_FOREVERHEAL2 = "/fh"
+SlashCmdList.FOREVERHEAL = ToggleWindow

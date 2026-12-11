@@ -1,4 +1,4 @@
--- Heilrahmen frames: one secure group header for the whole group/raid and
+-- ForeverHeal frames: one secure group header for the whole group/raid and
 -- a second one for tanks. Each unit button shows health (with incoming
 -- heals), name, an urgent-heal pulse, dispellable debuffs, aggro and range.
 
@@ -617,7 +617,7 @@ local function CreateHeader(name, isTank, maxButtons)
     ApplyHeaderLayout(header)
     header:SetAttribute("initialConfigFunction", INIT_SNIPPET)
     ApplyPosition(header)
-    CreateMover(header, isTank and "Heilrahmen – Tanks" or "Heilrahmen – Gruppe")
+    CreateMover(header, isTank and "ForeverHeal – Tanks" or "ForeverHeal – Gruppe")
 
     -- Create all buttons right away (out of combat), so nobody joining the
     -- raid during a fight ends up without working click-casting.
@@ -676,8 +676,8 @@ end
 ---------------------------------------------------------------------------
 
 table.insert(ns.loginTasks, function()
-    ns.raidHeader = CreateHeader("HeilrahmenGroupHeader", false, 40)
-    ns.tankHeader = CreateHeader("HeilrahmenTankHeader", true, 5)
+    ns.raidHeader = CreateHeader("ForeverHealGroupHeader", false, 40)
+    ns.tankHeader = CreateHeader("ForeverHealTankHeader", true, 5)
     ns.UpdateTankList()
     ns.ApplyLock()
     ns.UpdateAllButtons()

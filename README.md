@@ -2,9 +2,9 @@
 
 Zwei Addons für World of Warcraft **Forever** (Interface 16001).
 
-## Heilrahmen
+## ForeverHeal
 
-Übersichtliche Raid-Rahmen für Heiler als Ersatz für HealBot. Optionen mit `/heil`.
+Übersichtliche Raid-Rahmen für Heiler als Ersatz für HealBot. Optionen mit `/foreverheal` oder `/fh`.
 
 - Leben als Prozent, Zahl, Defizit oder Zahl + Prozent
 - Klick-Heilen: Maustasten 1–5 mit Shift/Strg/Alt sowie frei wählbare Tastatur-Tasten (beim Darüberfahren mit der Maus)
@@ -19,5 +19,5 @@ Zeigt das Leben von Ziel, Fokus, Bossen und Namensplaketten als Zahl und/oder Pr
 
 ## Installation
 
-Den Ordner `Heilrahmen` und/oder `Lebenszahlen` nach
+Den Ordner `ForeverHeal` und/oder `Lebenszahlen` nach
 `World of Warcraft\_forever_\Interface\AddOns\` kopieren und das Spiel neu starten.

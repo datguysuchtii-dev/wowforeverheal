@@ -1,4 +1,4 @@
--- Heilrahmen click-casting.
+-- ForeverHeal click-casting.
 --
 -- Mouse buttons are set as attributes on the secure unit buttons
 -- ("shift-type1" = "spell", "shift-spell1" = "Blitzheilung", ...).

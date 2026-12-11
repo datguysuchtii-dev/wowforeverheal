@@ -1,4 +1,4 @@
--- Heilrahmen core: saved settings, event dispatch and shared helpers.
+-- ForeverHeal core: saved settings, event dispatch and shared helpers.
 --
 -- The Forever client is based on the Midnight client: during combat some
 -- unit values can be "secret" (displayable, but no math or comparisons).
@@ -45,7 +45,7 @@ ns.DEFAULTS = {
     },
 }
 
-local PREFIX = "|cff66ccffHeilrahmen|r: "
+local PREFIX = "|cff66ccffForeverHeal|r: "
 
 function ns.Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. msg)
@@ -201,9 +201,9 @@ end
 
 ns.On("ADDON_LOADED", function(name)
     if name ~= ADDON_NAME then return end
-    HeilrahmenDB = HeilrahmenDB or {}
-    CopyDefaults(HeilrahmenDB, ns.DEFAULTS)
-    ns.db = HeilrahmenDB
+    ForeverHealDB = ForeverHealDB or {}
+    CopyDefaults(ForeverHealDB, ns.DEFAULTS)
+    ns.db = ForeverHealDB
 end)
 
 -- Modules add their setup functions here; they run once at PLAYER_LOGIN.
