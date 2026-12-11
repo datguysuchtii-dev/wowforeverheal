@@ -11,6 +11,9 @@ Zwei Addons für World of Warcraft **Forever** (Interface 16001).
 - Rotes Pulsieren bei dringend benötigter Heilung (Schwelle einstellbar)
 - Eigener Tank-Bereich (Tank-Rolle, Haupttank oder per Hand festgelegt, auch mit `/tank` und `/rtank`; Main Tank und Second Tank mit eigenen Farben)
 - Fünf Designs zur Auswahl: Schlicht, Dunkel, Klassisch, Modern und Durchsichtig
+- Überschriften frei benennbar, einfärbbar oder ausblendbar
+- Buffs und Debuffs wählbar (nur entfernbare oder alle Debuffs, eigene oder alle Buffs)
+- Lebenstext getrennt für Gruppe, Main Tank und Second Tank
 - Entfernbare Debuffs, Reichweite, eingehende Heilung, Aggro-Warnung ab einstellbarer Bedrohung
 - Buff-Knopf: ein Klick wirkt den nächsten fehlenden Buff; Paladine bekommen den passenden Segen je Klasse/Rolle
 - Schurken und Feral-Druiden: Finisher-Schaden für die aktuellen Combo-Punkte direkt auf den Aktionstasten

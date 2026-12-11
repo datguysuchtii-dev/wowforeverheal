@@ -47,7 +47,15 @@ ns.DEFAULTS = {
         second = { 0, 0.9, 0.9 },
     },
     tankColorBars = false,
-    skin = "schlicht",        -- design, see ns.SKINS in Frames.lua    -- color the whole health bar instead of a border
+    skin = "schlicht",
+    auras = {
+        debuffFilter = "entfernbar", -- "entfernbar" or "alle"
+        debuffCount = 3,
+        showBuffs = false,
+        buffFilter = "eigene",       -- "eigene" (yours, e.g. HoTs) or "alle"
+        buffCount = 3,
+        iconScale = 100,
+    },        -- design, see ns.SKINS in Frames.lua    -- color the whole health bar instead of a border
 
     bindings = {
         { key = "BUTTON1", mod = "", action = "target" },

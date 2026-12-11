@@ -271,7 +271,7 @@ local function BuildDisplayPanel(panel)
         function() return db.classColors end, function(v) db.classColors = v; Visuals() end)
     Check(panel, "Eingehende Heilung anzeigen", right, -96,
         function() return db.showIncoming end, function(v) db.showIncoming = v; Visuals() end)
-    Check(panel, "Entfernbare Debuffs anzeigen", right, -120,
+    Check(panel, "Debuffs anzeigen (Details: Reiter Auren)", right, -120,
         function() return db.showDebuffs end, function(v) db.showDebuffs = v; Visuals() end)
     Check(panel, "Außer Reichweite abdunkeln", right, -144,
         function() return db.rangeFade end, function(v) db.rangeFade = v; Visuals() end)
@@ -854,7 +854,53 @@ local function BuildDesignPanel(panel)
     titleHint:SetWidth(580)
 end
 
-local TAB_NAMES = { "Anzeige", "Design", "Klicks", "Tanks & Buffs", "Kampf" }
+---------------------------------------------------------------------------
+-- Tab: Auren (buffs and debuffs on the frames)
+---------------------------------------------------------------------------
+
+local function BuildAuraPanel(panel)
+    local db = ns.db
+    local a = db.auras
+    local function Visuals() ns.RefreshVisuals() end
+
+    Label(panel, "Debuffs", "GameFontNormalLarge", 8, -4)
+    Check(panel, "Debuffs anzeigen (unten rechts)", 8, -24,
+        function() return db.showDebuffs end, function(v) db.showDebuffs = v; Visuals() end)
+    Selector(panel, "Welche", 8, -56, 190,
+        { { "entfernbar", "Nur entfernbare" }, { "alle", "Alle Debuffs" } },
+        function() return a.debuffFilter end, function(v) a.debuffFilter = v; Visuals() end)
+    Slider(panel, "Höchstens so viele Symbole", 8, -88, 1, 6,
+        function() return a.debuffCount end, function(v) a.debuffCount = v; Visuals() end)
+    local debuffHint = Label(panel,
+        "Der farbige Rand erscheint nur bei Debuffs, die du entfernen kannst – auch wenn alle angezeigt werden.",
+        "GameFontDisableSmall", 8, -136)
+    debuffHint:SetWidth(280)
+
+    local right = 310
+    Label(panel, "Buffs", "GameFontNormalLarge", right, -4)
+    Check(panel, "Buffs anzeigen (unten links)", right, -24,
+        function() return a.showBuffs end, function(v) a.showBuffs = v; Visuals() end)
+    Selector(panel, "Welche", right, -56, 190,
+        { { "eigene", "Nur eigene (z. B. HoTs)" }, { "alle", "Alle Buffs" } },
+        function() return a.buffFilter end, function(v) a.buffFilter = v; Visuals() end)
+    Slider(panel, "Höchstens so viele Symbole", right, -88, 1, 6,
+        function() return a.buffCount end, function(v) a.buffCount = v; Visuals() end)
+    local buffHint = Label(panel,
+        "„Nur eigene“ zeigt, wo deine HoTs (Verjüngung, Nachwachsen …) noch laufen.",
+        "GameFontDisableSmall", right, -136)
+    buffHint:SetWidth(280)
+
+    Label(panel, "Symbole", "GameFontNormalLarge", 8, -190)
+    Slider(panel, "Größe der Symbole", 8, -212, 50, 200,
+        function() return a.iconScale end, function(v) a.iconScale = v; Visuals() end, " %")
+    local sizeHint = Label(panel,
+        "Bei vielen Symbolen und schmalen Rahmen können sich Buffs und Debuffs in der Mitte überlappen – "
+        .. "dann weniger Symbole oder kleinere Größe wählen.",
+        "GameFontDisableSmall", 8, -262)
+    sizeHint:SetWidth(580)
+end
+
+local TAB_NAMES = { "Anzeige", "Design", "Auren", "Klicks", "Tanks & Buffs", "Kampf" }
 
 local function SelectTab(index)
     for i, panel in ipairs(panels) do
@@ -891,17 +937,18 @@ local function CreateWindow()
     title:SetPoint("TOP", 0, -6)
 
     for i, name in ipairs(TAB_NAMES) do
-        local tab = Button(frame, name, 112, function() SelectTab(i) end)
-        tab:SetPoint("TOPLEFT", 16 + (i - 1) * 116, -30)
+        local tab = Button(frame, name, 96, function() SelectTab(i) end)
+        tab:SetPoint("TOPLEFT", 16 + (i - 1) * 100, -30)
         tabs[i] = tab
         panels[i] = NewPanel(frame)
     end
 
     BuildDisplayPanel(panels[1])
     BuildDesignPanel(panels[2])
-    BuildClickPanel(panels[3])
-    BuildTankBuffPanel(panels[4])
-    BuildFinisherPanel(panels[5])
+    BuildAuraPanel(panels[3])
+    BuildClickPanel(panels[4])
+    BuildTankBuffPanel(panels[5])
+    BuildFinisherPanel(panels[6])
 
     local close = Button(frame, "Schließen", 110, function() frame:Hide() end)
     close:SetPoint("BOTTOMRIGHT", -16, 14)

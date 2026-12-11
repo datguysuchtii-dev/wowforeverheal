@@ -7,7 +7,7 @@ local IsSecret = ns.IsSecret
 
 local BAR_TEXTURE = "Interface\\Buttons\\WHITE8X8"
 local FONT = STANDARD_TEXT_FONT
-local MAX_DEBUFFS = 3
+local MAX_AURAS = 6
 
 ---------------------------------------------------------------------------
 -- Designs (skins). Purely visual, so they can switch even in combat.
@@ -352,32 +352,68 @@ local function UpdateHealth(b)
     UpdateUrgent(b, unit, hp, maxHp, alive)
 end
 
-local function UpdateAuras(b)
-    local unit = b.unit
-    local shown = 0
-    if ns.db.showDebuffs and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+local function SetStackText(icon, count)
+    local ok = pcall(function()
+        if count and count > 1 then icon.count:SetText(count) else icon.count:SetText("") end
+    end)
+    if not ok then pcall(icon.count.SetText, icon.count, "") end
+end
+
+-- Fills the icons with auras matching the filter; returns the first aura.
+local function FillAuras(unit, icons, filter, limit, colorize)
+    local shown, first = 0, nil
+    if limit > 0 and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
         for i = 1, 40 do
-            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HARMFUL|RAID")
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
             if not ok or not aura then break end
             shown = shown + 1
-            local icon = b.debuffs[shown]
+            first = first or aura
+            local icon = icons[shown]
             pcall(icon.texture.SetTexture, icon.texture, aura.icon)
-            local dispelType = aura.dispelName
-            if IsSecret(dispelType) or not dispelType then dispelType = "none" end
-            local color = DebuffTypeColor and (DebuffTypeColor[dispelType] or DebuffTypeColor.none)
-                or { r = 0.8, g = 0, b = 0 }
-            icon.background:SetColorTexture(color.r, color.g, color.b)
-            icon:Show()
-            if shown == 1 then
-                b.dispelBorder:SetColor(color.r, color.g, color.b, 1)
+            SetStackText(icon, aura.applications)
+            if colorize then
+                local dispelType = aura.dispelName
+                if IsSecret(dispelType) or not dispelType then dispelType = "none" end
+                local color = DebuffTypeColor and (DebuffTypeColor[dispelType] or DebuffTypeColor.none)
+                    or { r = 0.8, g = 0, b = 0 }
+                icon.background:SetColorTexture(color.r, color.g, color.b)
+            else
+                icon.background:SetColorTexture(0, 0, 0)
             end
-            if shown >= MAX_DEBUFFS then break end
+            icon:Show()
+            if shown >= limit then break end
         end
     end
-    for i = shown + 1, MAX_DEBUFFS do
-        b.debuffs[i]:Hide()
+    for i = shown + 1, MAX_AURAS do icons[i]:Hide() end
+    return first
+end
+
+local AURA_FILTERS = {
+    debuffs = { entfernbar = "HARMFUL|RAID", alle = "HARMFUL" },
+    buffs = { eigene = "HELPFUL|PLAYER", alle = "HELPFUL" },
+}
+
+local function UpdateAuras(b)
+    local unit, a = b.unit, ns.db.auras
+    local debuffLimit = ns.db.showDebuffs and a.debuffCount or 0
+    FillAuras(unit, b.debuffs, AURA_FILTERS.debuffs[a.debuffFilter] or "HARMFUL|RAID", debuffLimit, true)
+    FillAuras(unit, b.buffs, AURA_FILTERS.buffs[a.buffFilter] or "HELPFUL|PLAYER",
+        a.showBuffs and a.buffCount or 0, false)
+
+    -- The colored border only marks debuffs you can remove.
+    local dispellable
+    if ns.db.showDebuffs and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, 1, "HARMFUL|RAID")
+        if ok then dispellable = aura end
     end
-    b.dispelBorder:SetShown(shown > 0)
+    if dispellable then
+        local dispelType = dispellable.dispelName
+        if IsSecret(dispelType) or not dispelType then dispelType = "none" end
+        local color = DebuffTypeColor and (DebuffTypeColor[dispelType] or DebuffTypeColor.none)
+            or { r = 0.8, g = 0, b = 0 }
+        b.dispelBorder:SetColor(color.r, color.g, color.b, 1)
+    end
+    b.dispelBorder:SetShown(dispellable ~= nil)
 end
 
 -- 0 = nothing, 1 = threat above the threshold, 2 = has aggro
@@ -529,9 +565,9 @@ function ApplyButtonFonts(b)
         b.healthText:Show()
     end
     ApplySkin(b, skin)
-    local iconSize = math.max(8, math.floor(height * 0.3))
-    for _, icon in ipairs(b.debuffs) do
-        icon:SetSize(iconSize, iconSize)
+    local iconSize = math.max(8, math.floor(height * 0.3 * (ns.db.auras.iconScale or 100) / 100))
+    for _, icons in ipairs({ b.debuffs, b.buffs }) do
+        for _, icon in ipairs(icons) do icon:SetSize(iconSize, iconSize) end
     end
 end
 
@@ -637,14 +673,15 @@ local function InitButton(b, header)
     b.targetBorder:SetColor(1, 1, 1, 0.9)
     b.targetBorder:Hide()
 
-    b.debuffs = {}
-    for i = 1, MAX_DEBUFFS do
+    local function AuraIcon(icons, i, corner, grow)
         local icon = CreateFrame("Frame", nil, overlay)
         icon:SetSize(12, 12)
         if i == 1 then
-            icon:SetPoint("BOTTOMRIGHT", -3, 3)
+            icon:SetPoint(corner, corner == "BOTTOMRIGHT" and -3 or 3, 3)
+        elseif grow == "LEFT" then
+            icon:SetPoint("RIGHT", icons[i - 1], "LEFT", -1, 0)
         else
-            icon:SetPoint("RIGHT", b.debuffs[i - 1], "LEFT", -1, 0)
+            icon:SetPoint("LEFT", icons[i - 1], "RIGHT", 1, 0)
         end
         icon.background = icon:CreateTexture(nil, "BACKGROUND")
         icon.background:SetAllPoints(icon)
@@ -652,8 +689,16 @@ local function InitButton(b, header)
         icon.texture:SetPoint("TOPLEFT", 1, -1)
         icon.texture:SetPoint("BOTTOMRIGHT", -1, 1)
         icon.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        icon.count = icon:CreateFontString(nil, "OVERLAY")
+        icon.count:SetFont(FONT, 8, "OUTLINE")
+        icon.count:SetPoint("BOTTOMRIGHT", 1, -1)
         icon:Hide()
-        b.debuffs[i] = icon
+        icons[i] = icon
+    end
+    b.debuffs, b.buffs = {}, {}
+    for i = 1, MAX_AURAS do
+        AuraIcon(b.debuffs, i, "BOTTOMRIGHT", "LEFT")
+        AuraIcon(b.buffs, i, "BOTTOMLEFT", "RIGHT")
     end
 
     b:HookScript("OnAttributeChanged", function(self, name, value)
