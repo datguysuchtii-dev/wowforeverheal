@@ -384,6 +384,73 @@ local function TanksChanged()
     if ns.RefreshBuffs then ns.RefreshBuffs() end
 end
 
+local tankPanel
+
+local function RefreshTankPanel()
+    if tankPanel and tankPanel:IsVisible() then tankPanel:Refresh() end
+end
+
+-- A name typed after /tank or /rtank, matched against the group (any
+-- capitalisation); without a name the current target is used.
+local function ResolveTankName(input)
+    input = strtrim(input or "")
+    if input ~= "" then
+        for _, unit in ipairs(ns.GroupUnits()) do
+            local name = UnitName(unit)
+            if name and not ns.IsSecret(name) and name:lower() == input:lower() then return name, unit end
+        end
+        return input, nil
+    end
+    if UnitExists("target") and UnitIsPlayer("target") then
+        return UnitName("target"), "target"
+    end
+end
+
+local function IsInMyGroup(unit)
+    return unit and (UnitIsUnit(unit, "player") or UnitInParty(unit) or UnitInRaid(unit)) and true or false
+end
+
+function ns.AddTank(input)
+    local name, unit = ResolveTankName(input)
+    if not name then
+        ns.Print("Bitte einen Spieler ins Ziel nehmen oder den Namen angeben, z. B. /tank Name")
+        return
+    end
+    ns.db.manualTanks[name] = true
+    TanksChanged()
+    RefreshTankPanel()
+    if IsInMyGroup(unit) then
+        ns.Print(name .. " wird jetzt im Tank-Bereich angezeigt.")
+    else
+        ns.Print(name .. " ist als Tank gemerkt, ist aber nicht in deiner Gruppe. "
+            .. "Der Tank-Bereich zeigt nur Gruppenmitglieder – sobald ihr zusammen in einer Gruppe seid, erscheint der Rahmen.")
+    end
+end
+
+function ns.RemoveTank(input)
+    local name, unit = ResolveTankName(input)
+    if not name then
+        ns.Print("Bitte einen Spieler ins Ziel nehmen oder den Namen angeben, z. B. /rtank Name")
+        return
+    end
+    local stored
+    for tankName in pairs(ns.db.manualTanks) do
+        if tankName:lower() == name:lower() then stored = tankName end
+    end
+    if not stored then
+        ns.Print(name .. " ist nicht von Hand als Tank markiert.")
+        return
+    end
+    ns.db.manualTanks[stored] = nil
+    TanksChanged()
+    RefreshTankPanel()
+    if unit and ns.IsTank(unit) then
+        ns.Print(stored .. " ist nicht mehr von Hand markiert, bleibt aber wegen Tank-Rolle oder Haupttank-Markierung im Tank-Bereich.")
+    else
+        ns.Print(stored .. " wurde aus dem Tank-Bereich entfernt.")
+    end
+end
+
 local function BuildTankBuffPanel(panel)
     local db = ns.db
 
@@ -394,40 +461,24 @@ local function BuildTankBuffPanel(panel)
         function() return db.tankScale end, function(v) db.tankScale = v; CombatNote(ns.ApplyLayout()) end, " %")
     local info = Label(panel,
         "Automatisch erkannt werden Spieler mit Tank-Rolle oder Haupttank-Markierung im Raid. "
-        .. "Weitere Tanks kannst du hier selbst festlegen:",
+        .. "Weitere Tanks legst du hier fest oder mit /tank (hinzufügen) und /rtank (entfernen) – "
+        .. "für dein Ziel oder mit Namen, z. B. /tank Name.",
         "GameFontHighlightSmall", 8, -100)
     info:SetWidth(280)
 
-    local markButton = Button(panel, "Aktuelles Ziel als Tank", 200, function()
-        if not UnitExists("target") or not UnitIsPlayer("target") then
-            ns.Print("Bitte zuerst einen Spieler ins Ziel nehmen.")
-            return
-        end
-        local name = UnitName("target")
-        db.manualTanks[name] = true
-        TanksChanged()
-        panel:Refresh()
-        local inGroup = UnitIsUnit("target", "player") or UnitInParty("target") or UnitInRaid("target")
-        if inGroup then
-            ns.Print(name .. " wird jetzt im Tank-Bereich angezeigt.")
-        else
-            ns.Print(name .. " ist als Tank gemerkt, ist aber nicht in deiner Gruppe. "
-                .. "Der Tank-Bereich zeigt nur Gruppenmitglieder – sobald ihr zusammen in einer Gruppe seid, erscheint der Rahmen.")
-        end
-    end)
-    markButton:SetPoint("TOPLEFT", 8, -136)
+    tankPanel = panel
+    local markButton = Button(panel, "Aktuelles Ziel als Tank", 200, function() ns.AddTank() end)
+    markButton:SetPoint("TOPLEFT", 8, -150)
 
     local tankRows = {}
     for i = 1, MAX_TANK_ROWS do
         local row = CreateFrame("Frame", nil, panel)
         row:SetSize(280, 22)
-        row:SetPoint("TOPLEFT", 8, -166 - (i - 1) * 24)
+        row:SetPoint("TOPLEFT", 8, -180 - (i - 1) * 24)
         row.name = Label(row, "", "GameFontHighlight")
         row.name:SetPoint("LEFT", 4, 0)
         row.remove = Button(row, "Entfernen", 90, function()
-            db.manualTanks[row.tankName] = nil
-            TanksChanged()
-            panel:Refresh()
+            ns.RemoveTank(row.tankName)
         end)
         row.remove:SetPoint("LEFT", 170, 0)
         tankRows[i] = row
@@ -703,6 +754,12 @@ end
 
 SLASH_FOREVERHEAL1 = "/foreverheal"
 SLASH_FOREVERHEAL2 = "/fh"
+SLASH_FOREVERHEALTANK1 = "/tank"
+SlashCmdList.FOREVERHEALTANK = function(input) ns.Safe(ns.AddTank, input) end
+
+SLASH_FOREVERHEALRTANK1 = "/rtank"
+SlashCmdList.FOREVERHEALRTANK = function(input) ns.Safe(ns.RemoveTank, input) end
+
 SlashCmdList.FOREVERHEAL = function(input)
     local command = strtrim(input or ""):lower()
     if command == "test" then

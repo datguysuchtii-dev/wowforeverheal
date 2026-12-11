@@ -9,7 +9,7 @@ Zwei Addons für World of Warcraft **Forever** (Interface 16001).
 - Leben als Prozent, Zahl, Defizit oder Zahl + Prozent
 - Klick-Heilen: Maustasten 1–5 mit Shift/Strg/Alt sowie frei wählbare Tastatur-Tasten (beim Darüberfahren mit der Maus)
 - Rotes Pulsieren bei dringend benötigter Heilung (Schwelle einstellbar)
-- Eigener Tank-Bereich (Tank-Rolle, Haupttank oder per Hand festgelegt)
+- Eigener Tank-Bereich (Tank-Rolle, Haupttank oder per Hand festgelegt, auch mit `/tank` und `/rtank`)
 - Entfernbare Debuffs, Reichweite, eingehende Heilung, Aggro-Warnung ab einstellbarer Bedrohung
 - Buff-Knopf: ein Klick wirkt den nächsten fehlenden Buff; Paladine bekommen den passenden Segen je Klasse/Rolle
 - Schurken und Feral-Druiden: Finisher-Schaden für die aktuellen Combo-Punkte direkt auf den Aktionstasten
