@@ -55,6 +55,7 @@ end
 
 local buttons = {}
 local headers = {}
+ns.buttonInitHooks = {}   -- functions(b) run once per new unit button
 ns.buttons = buttons
 ns.headers = headers
 
@@ -491,6 +492,7 @@ function ns.UpdateButton(b)
     UpdateThreat(b)
     UpdateRange(b)
     UpdateTarget(b)
+    if ns.UpdateCooldowns then ns.UpdateCooldowns(b) end
 end
 
 function ns.UpdateAllButtons()
@@ -718,6 +720,8 @@ local function InitButton(b, header)
     b:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
     b.unit = b:GetAttribute("unit")
+    b.overlay = overlay
+    for _, hook in ipairs(ns.buttonInitHooks) do hook(b) end
     ApplyButtonFonts(b)
     ns.RunOutOfCombat("clicks-" .. b:GetName(), function()
         b:RegisterForClicks("AnyDown", "AnyUp")

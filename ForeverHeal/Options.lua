@@ -890,14 +890,27 @@ local function BuildAuraPanel(panel)
         "GameFontDisableSmall", right, -136)
     buffHint:SetWidth(280)
 
-    Label(panel, "Symbole", "GameFontNormalLarge", 8, -190)
-    Slider(panel, "Größe der Symbole", 8, -212, 50, 200,
+    Label(panel, "Symbole", "GameFontNormalLarge", 8, -170)
+    Slider(panel, "Größe der Buff-/Debuff-Symbole", 8, -192, 50, 200,
         function() return a.iconScale end, function(v) a.iconScale = v; Visuals() end, " %")
-    local sizeHint = Label(panel,
-        "Bei vielen Symbolen und schmalen Rahmen können sich Buffs und Debuffs in der Mitte überlappen – "
-        .. "dann weniger Symbole oder kleinere Größe wählen.",
-        "GameFontDisableSmall", 8, -262)
-    sizeHint:SetWidth(580)
+
+    local c = db.cooldowns
+    local function Cooldowns() if ns.RefreshCooldowns then ns.RefreshCooldowns() end end
+    Label(panel, "Wichtige Cooldowns", "GameFontNormalLarge", 8, -244)
+    Check(panel, "Großes Symbol oben im Rahmen, wenn jemand einen wichtigen Cooldown nutzt", 8, -264,
+        function() return c.enabled end, function(v) c.enabled = v; Cooldowns() end)
+    for i, kind in ipairs(ns.COOLDOWN_KINDS or {}) do
+        Check(panel, kind.label, 28, -264 - i * 24,
+            function() return c.kinds[kind.key] end, function(v) c.kinds[kind.key] = v; Cooldowns() end)
+    end
+    Check(panel, "Zusätzlich kurzer Hinweis in deinem Chat (nur für dich sichtbar)", 8, -364,
+        function() return c.chat end, function(v) c.chat = v end)
+    Slider(panel, "Größe des Cooldown-Symbols", 8, -392, 30, 90,
+        function() return c.size end, function(v) c.size = v; Cooldowns() end, " %")
+    local cdHint = Label(panel,
+        "Rand blau = Verteidigung, grün = Heilung/Mana, orange = Schaden. Die Spirale zeigt die Restdauer.",
+        "GameFontDisableSmall", 310, -400)
+    cdHint:SetWidth(280)
 end
 
 local TAB_NAMES = { "Anzeige", "Design", "Auren", "Klicks", "Tanks & Buffs", "Kampf" }
@@ -990,6 +1003,10 @@ local function RunDiagnostics()
         ns.Print("  Namensliste für den Bereich: " .. ((ns.tankNameList or "") ~= "" and ns.tankNameList or "(leer)"))
         ns.Print("  In Gruppe: " .. (IsInRaid() and "Schlachtzug" or IsInGroup() and "Gruppe" or "alleine")
             .. ", Alleine anzeigen: " .. (ns.db.showSolo and "an" or "aus"))
+    end
+
+    for _, line in ipairs(ns.CooldownDiagnostics and ns.CooldownDiagnostics() or {}) do
+        ns.Print(line)
     end
 
     for _, line in ipairs(ns.RogueDiagnostics and ns.RogueDiagnostics() or {}) do

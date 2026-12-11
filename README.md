@@ -13,6 +13,7 @@ Zwei Addons für World of Warcraft **Forever** (Interface 16001).
 - Fünf Designs zur Auswahl: Schlicht, Dunkel, Klassisch, Modern und Durchsichtig
 - Überschriften frei benennbar, einfärbbar oder ausblendbar
 - Buffs und Debuffs wählbar (nur entfernbare oder alle Debuffs, eigene oder alle Buffs)
+- Wichtige Cooldowns (Schildwall, Letztes Gefecht, Gottesschild, Anregen, Gelassenheit …) als großes Symbol am Rahmen
 - Lebenstext getrennt für Gruppe, Main Tank und Second Tank
 - Entfernbare Debuffs, Reichweite, eingehende Heilung, Aggro-Warnung ab einstellbarer Bedrohung
 - Buff-Knopf: ein Klick wirkt den nächsten fehlenden Buff; Paladine bekommen den passenden Segen je Klasse/Rolle

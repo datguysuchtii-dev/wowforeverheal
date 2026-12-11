@@ -48,6 +48,12 @@ ns.DEFAULTS = {
     },
     tankColorBars = false,
     skin = "schlicht",
+    cooldowns = {
+        enabled = true,
+        kinds = { def = true, heal = true, dmg = false },
+        chat = false,         -- short note in your chat window
+        size = 55,            -- icon size in % of the frame height
+    },
     auras = {
         debuffFilter = "entfernbar", -- "entfernbar" or "alle"
         debuffCount = 3,
