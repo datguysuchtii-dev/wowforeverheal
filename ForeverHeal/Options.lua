@@ -579,7 +579,7 @@ local function BuildCombatPanel(panel)
         "GameFontDisableSmall", 8, -274)
     moveHint:SetWidth(280)
 
-    Label(panel, "Schurke", "GameFontNormalLarge", 8, -316)
+    Label(panel, "Schurke & Druide (Katze)", "GameFontNormalLarge", 8, -316)
     Check(panel, "Finisher-Schaden auf den Aktionstasten anzeigen", 8, -336,
         function() return ns.db.rogue.finisherDamage end,
         function(v) ns.db.rogue.finisherDamage = v; if ns.UpdateFinisherDamage then ns.UpdateFinisherDamage() end end)
@@ -587,7 +587,7 @@ local function BuildCombatPanel(panel)
         function() return ns.db.rogue.fontSize end,
         function(v) ns.db.rogue.fontSize = v; if ns.UpdateFinisherDamage then ns.UpdateFinisherDamage() end end)
     local rogueHint = Label(panel,
-        "Ausweiden und Blutung zeigen den Schaden für deine aktuellen Combo-Punkte laut Zauberbeschreibung "
+        "Ausweiden, Blutung, Wilder Biss und Zerfetzen zeigen den Schaden für deine Combo-Punkte laut Zauberbeschreibung "
         .. "(ohne Angriffskraft und Talente).",
         "GameFontDisableSmall", 8, -410)
     rogueHint:SetWidth(280)

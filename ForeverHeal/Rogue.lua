@@ -1,14 +1,21 @@
--- ForeverHeal rogue helper: shows on the action buttons how much damage a
--- finisher (Eviscerate, Rupture) would do with the current combo points.
+-- ForeverHeal finisher helper (rogues, feral druids): shows on the action buttons how much damage a
+-- finisher (Eviscerate, Rupture, Ferocious Bite, Rip) would do with the current combo points.
 -- The values come from the spell description or tooltip, which lists the
 -- damage per combo point ("1 Punkt: 6-10 Schaden", "2 Punkte: ..."). Bonuses
 -- that the text does not contain (attack power, talents) are not included.
 
 local _, ns = ...
 
+-- Finishers per class (rank 1 ids; all ranks are matched by name).
 local FINISHER_IDS = {
-    2098,   -- Eviscerate / Ausweiden
-    1943,   -- Rupture / Blutung
+    ROGUE = {
+        2098,   -- Eviscerate / Ausweiden
+        1943,   -- Rupture / Blutung
+    },
+    DRUID = {
+        22568,  -- Ferocious Bite / Wilder Biss
+        1079,   -- Rip / Zerfetzen
+    },
 }
 
 local EN_DASH = "\226\128\147"
@@ -17,14 +24,18 @@ local finisherNames
 local damageCache = {}      -- spellID -> { [points] = { low, high } }
 local actionButtons = {}
 
+local function ClassFinishers()
+    return FINISHER_IDS[select(2, UnitClass("player"))]
+end
+
 local function IsRogue()
-    return select(2, UnitClass("player")) == "ROGUE"
+    return ClassFinishers() ~= nil
 end
 
 local function FinisherNames()
     if finisherNames then return finisherNames end
     finisherNames = {}
-    for _, id in ipairs(FINISHER_IDS) do
+    for _, id in ipairs(ClassFinishers() or {}) do
         local name = ns.SpellName(id)
         if name then finisherNames[name] = true end
     end
@@ -227,11 +238,11 @@ function ns.RogueDiagnostics()
     local lines = {}
     local function Add(text) lines[#lines + 1] = text end
     if not IsRogue() then
-        Add("Schurke: dieser Charakter ist kein Schurke.")
+        Add("Finisher: nur für Schurken und Druiden.")
         return lines
     end
     CollectButtons()
-    Add(string.format("Schurke: Combo-Punkte %d, Aktionstasten gefunden: %d", ComboPoints(), #actionButtons))
+    Add(string.format("Finisher: Combo-Punkte %d, Aktionstasten gefunden: %d", ComboPoints(), #actionButtons))
     local found = 0
     for _, button in ipairs(actionButtons) do
         local spellID, slot = FinisherSpellOn(button)
@@ -244,8 +255,9 @@ function ns.RogueDiagnostics()
         end
     end
     if found == 0 then
-        Add("  Keine Finisher-Taste gefunden. Ausweiden heißt hier: " .. tostring(ns.SpellName(2098)))
-        Add("  Beschreibung Ausweiden: " .. Shorten(SpellDescription(2098) or TooltipText(2098) or "(leer)", 160))
+        local firstID = ClassFinishers()[1]
+        Add("  Keine Finisher-Taste gefunden. Gesucht wird u. a.: " .. tostring(ns.SpellName(firstID)))
+        Add("  Beschreibung: " .. Shorten(SpellDescription(firstID) or TooltipText(firstID) or "(leer)", 160))
     end
     Update()
     return lines
@@ -274,8 +286,15 @@ end)
 
 ns.On("PLAYER_ENTERING_WORLD", Rescan)
 ns.On("ACTIONBAR_SLOT_CHANGED", Rescan)
-ns.On("UPDATE_BONUS_ACTIONBAR", Update)
-ns.On("ACTIONBAR_PAGE_CHANGED", Update)
+-- Bar addons switch the action slots right after these events (cat form,
+-- bar paging), so check again a moment later.
+local function UpdateSoon()
+    Update()
+    C_Timer.After(0.2, function() ns.Safe(Update) end)
+end
+ns.On("UPDATE_BONUS_ACTIONBAR", UpdateSoon)
+ns.On("ACTIONBAR_PAGE_CHANGED", UpdateSoon)
+ns.On("UPDATE_SHAPESHIFT_FORM", UpdateSoon)
 ns.On("PLAYER_TARGET_CHANGED", Update)
 ns.On("PLAYER_REGEN_ENABLED", Update)
 ns.On("SPELLS_CHANGED", function()
