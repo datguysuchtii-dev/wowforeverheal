@@ -13,6 +13,7 @@ Zwei Addons für World of Warcraft **Forever** (Interface 16001).
 - Entfernbare Debuffs, Reichweite, eingehende Heilung, Aggro-Warnung ab einstellbarer Bedrohung
 - Buff-Knopf: ein Klick wirkt den nächsten fehlenden Buff; Paladine bekommen den passenden Segen je Klasse/Rolle
 - Schurken und Feral-Druiden: Finisher-Schaden für die aktuellen Combo-Punkte direkt auf den Aktionstasten
+- Schalter für Blizzards Kampfzahlen (z. B. Ticks von Blutungen/DoTs/HoTs ausblenden)
 
 ## Lebenszahlen
 

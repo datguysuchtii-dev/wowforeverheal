@@ -494,11 +494,48 @@ local function BuildTankBuffPanel(panel)
 end
 
 ---------------------------------------------------------------------------
--- Tab: Finisher (rogues and feral druids)
+-- Tab: Kampf (finisher damage and Blizzard combat text switches)
 ---------------------------------------------------------------------------
 
 local function UpdateFinishers()
     if ns.UpdateFinisherDamage then ns.UpdateFinisherDamage() end
+end
+
+-- Blizzard's own floating combat text settings (stored by the game itself).
+local BLIZZARD_NUMBER_CVARS = {
+    { cvar = "floatingCombatTextCombatDamage", label = "Eigener Schaden über den Gegnern" },
+    { cvar = "floatingCombatTextCombatLogPeriodicSpells", label = "Ticks von Blutungen, DoTs und HoTs" },
+    { cvar = "floatingCombatTextCombatHealing", label = "Eigene Heilung" },
+    { cvar = "floatingCombatTextPetMeleeDamage", label = "Nahkampfschaden deines Begleiters" },
+    { cvar = "floatingCombatTextPetSpellDamage", label = "Zauberschaden deines Begleiters" },
+    { cvar = "enableFloatingCombatText", label = "Zahlen an deinem eigenen Charakter (eingehend)" },
+}
+
+local function ReadCVar(name)
+    if C_CVar and C_CVar.GetCVar then return C_CVar.GetCVar(name) end
+    return GetCVar(name)
+end
+
+local function CVarExists(name)
+    local ok, value = pcall(ReadCVar, name)
+    return ok and value ~= nil
+end
+
+local function GetCVarFlag(name)
+    local ok, value = pcall(ReadCVar, name)
+    return ok and value == "1"
+end
+
+local function SetCVarFlag(name, enabled)
+    local value = enabled and "1" or "0"
+    local applied = ns.RunOutOfCombat("cvar-" .. name, function()
+        if C_CVar and C_CVar.SetCVar then
+            pcall(C_CVar.SetCVar, name, value)
+        else
+            pcall(SetCVar, name, value)
+        end
+    end)
+    CombatNote(applied)
 end
 
 local function BuildFinisherPanel(panel)
@@ -515,19 +552,45 @@ local function BuildFinisherPanel(panel)
         "GameFontHighlightSmall", 8, -100)
     hint:SetWidth(580)
 
-    Label(panel, "Farbige Kampfzahlen", "GameFontNormalLarge", 8, -160)
+    Label(panel, "Blizzards Kampfzahlen", "GameFontNormalLarge", 8, -160)
     local note = Label(panel,
-        "Schadenszahlen nach Art einzufärben (Blutung, DoT, Heilung, HoT …) ist auf WoW Forever leider nicht möglich: "
-        .. "Das Spiel sperrt das Kampflog für Addons, und die Zahlen über den Gegnern zeichnet es selbst.",
+        "Einfärben nach Schadensart geht auf WoW Forever nicht (das Spiel sperrt das Kampflog für Addons). "
+        .. "Du kannst aber festlegen, welche Zahlen überhaupt erscheinen – z. B. Ticks ausblenden, "
+        .. "dann siehst du nur noch direkte Treffer.",
         "GameFontDisableSmall", 8, -182)
     note:SetWidth(580)
+
+    local y = -220
+    for _, def in ipairs(BLIZZARD_NUMBER_CVARS) do
+        local check = Check(panel, def.label, 8, y,
+            function() return GetCVarFlag(def.cvar) end,
+            function(v) SetCVarFlag(def.cvar, v) end)
+        check.cvar = def.cvar
+        y = y - 26
+    end
+    local missing = Label(panel, "", "GameFontDisableSmall", 8, y - 6)
+    missing:SetWidth(580)
+
+    function panel:OnRefresh()
+        local unavailable = {}
+        for _, control in ipairs(self.controls) do
+            if control.cvar then
+                local exists = CVarExists(control.cvar)
+                control:SetEnabled(exists)
+                control.label:SetFontObject(exists and "GameFontHighlight" or "GameFontDisable")
+                if not exists then unavailable[#unavailable + 1] = control.label:GetText() end
+            end
+        end
+        missing:SetText(#unavailable > 0
+            and ("Gibt es in diesem Client nicht: " .. table.concat(unavailable, ", ")) or "")
+    end
 end
 
 ---------------------------------------------------------------------------
 -- Window and tabs
 ---------------------------------------------------------------------------
 
-local TAB_NAMES = { "Anzeige", "Klicks", "Tanks & Buffs", "Finisher" }
+local TAB_NAMES = { "Anzeige", "Klicks", "Tanks & Buffs", "Kampf" }
 
 local function SelectTab(index)
     for i, panel in ipairs(panels) do
