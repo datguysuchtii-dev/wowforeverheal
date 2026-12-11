@@ -719,13 +719,15 @@ local function UpdateFinishers()
 end
 
 -- Blizzard's own floating combat text settings (stored by the game itself).
+-- Newer clients renamed most of them with a "_v2" suffix; the first name
+-- that exists on this client is used.
 local BLIZZARD_NUMBER_CVARS = {
     { cvar = "floatingCombatTextCombatDamage", label = "Eigener Schaden über den Gegnern" },
     { cvar = "floatingCombatTextCombatLogPeriodicSpells", label = "Ticks von Blutungen, DoTs und HoTs" },
     { cvar = "floatingCombatTextCombatHealing", label = "Eigene Heilung" },
     { cvar = "floatingCombatTextPetMeleeDamage", label = "Nahkampfschaden deines Begleiters" },
     { cvar = "floatingCombatTextPetSpellDamage", label = "Zauberschaden deines Begleiters" },
-    { cvar = "enableFloatingCombatText", label = "Zahlen an deinem eigenen Charakter (eingehend)" },
+    { cvar = "enableFloatingCombatText", label = "Zahlen an deinem eigenen Charakter (eingehend)", plain = true },
 }
 
 local function ReadCVar(name)
@@ -736,6 +738,14 @@ end
 local function CVarExists(name)
     local ok, value = pcall(ReadCVar, name)
     return ok and value ~= nil
+end
+
+-- The name this client knows for a setting, or nil.
+local function ResolveCVar(def)
+    local names = def.plain and { def.cvar } or { def.cvar .. "_v2", def.cvar, def.cvar .. "_V2" }
+    for _, name in ipairs(names) do
+        if CVarExists(name) then return name end
+    end
 end
 
 local function GetCVarFlag(name)
@@ -802,9 +812,9 @@ local function BuildFinisherPanel(panel)
     local y = -70
     for _, def in ipairs(BLIZZARD_NUMBER_CVARS) do
         local check = Check(panel, def.label, right, y,
-            function() return GetCVarFlag(def.cvar) end,
-            function(v) SetCVarFlag(def.cvar, v) end)
-        check.cvar = def.cvar
+            function() local name = ResolveCVar(def); return name and GetCVarFlag(name) end,
+            function(v) local name = ResolveCVar(def); if name then SetCVarFlag(name, v) end end)
+        check.cvarDef = def
         y = y - 26
     end
     local missing = Label(panel, "", "GameFontDisableSmall", right, y - 6)
@@ -813,8 +823,8 @@ local function BuildFinisherPanel(panel)
     function panel:OnRefresh()
         local unavailable = {}
         for _, control in ipairs(self.controls) do
-            if control.cvar then
-                local exists = CVarExists(control.cvar)
+            if control.cvarDef then
+                local exists = ResolveCVar(control.cvarDef) ~= nil
                 control:SetEnabled(exists)
                 control.label:SetFontObject(exists and "GameFontHighlight" or "GameFontDisable")
                 if not exists then unavailable[#unavailable + 1] = control.label:GetText() end
@@ -1061,6 +1071,8 @@ SlashCmdList.FOREVERHEAL = function(input)
     local command = strtrim(input or ""):lower()
     if command == "test" then
         ns.Safe(RunDiagnostics)
+    elseif command == "tick" then
+        if ns.TickDebug then ns.Safe(ns.TickDebug) end
     else
         ToggleWindow()
     end
