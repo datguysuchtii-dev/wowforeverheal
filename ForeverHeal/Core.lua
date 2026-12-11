@@ -13,7 +13,7 @@ ns.DEFAULTS = {
         spacing = 3,
         scale = 100,          -- percent
     },
-    textMode = "prozent",     -- "keine", "prozent", "zahl", "defizit", "beides"
+    textMode = "prozent",     -- "keine", "prozent", "zahl", "defizit", "beides", "defizitprozent"
     classColors = true,
     urgentThreshold = 35,     -- percent health below which the frame pulses
     aggroEnabled = true,

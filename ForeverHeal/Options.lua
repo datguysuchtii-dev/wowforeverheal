@@ -129,6 +129,7 @@ local TEXT_MODES = {
     { "zahl", "Lebenszahl" },
     { "defizit", "Fehlendes Leben (Defizit)" },
     { "beides", "Lebenszahl + Prozent" },
+    { "defizitprozent", "Fehlendes Leben + Prozent" },
 }
 
 local function BuildDisplayPanel(panel)
@@ -144,14 +145,14 @@ local function BuildDisplayPanel(panel)
             function() db.textMode = mode[1]; Visuals() end)
     end
 
-    Label(panel, "Größe", "GameFontNormalLarge", 8, -158)
-    Slider(panel, "Breite", 8, -180, 50, 200, function() return L.width end, function(v) L.width = v; Layout() end)
-    Slider(panel, "Höhe", 8, -226, 20, 80, function() return L.height end, function(v) L.height = v; Layout() end)
-    Slider(panel, "Abstand", 8, -272, 0, 10, function() return L.spacing end, function(v) L.spacing = v; Layout() end)
-    Slider(panel, "Gesamtgröße", 8, -318, 50, 200, function() return L.scale end, function(v) L.scale = v; Layout() end, " %")
-    Check(panel, "Rahmen sperren (Verschiebe-Leiste ausblenden)", 8, -368,
+    Label(panel, "Größe", "GameFontNormalLarge", 8, -182)
+    Slider(panel, "Breite", 8, -204, 50, 200, function() return L.width end, function(v) L.width = v; Layout() end)
+    Slider(panel, "Höhe", 8, -250, 20, 80, function() return L.height end, function(v) L.height = v; Layout() end)
+    Slider(panel, "Abstand", 8, -296, 0, 10, function() return L.spacing end, function(v) L.spacing = v; Layout() end)
+    Slider(panel, "Gesamtgröße", 8, -342, 50, 200, function() return L.scale end, function(v) L.scale = v; Layout() end, " %")
+    Check(panel, "Rahmen sperren (Verschiebe-Leiste ausblenden)", 8, -392,
         function() return db.locked end, function(v) db.locked = v; ns.ApplyLock() end)
-    Check(panel, "Auch alleine anzeigen", 8, -394,
+    Check(panel, "Auch alleine anzeigen", 8, -418,
         function() return db.showSolo end, function(v) db.showSolo = v; Layout() end)
 
     local right = 310

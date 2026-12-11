@@ -81,25 +81,37 @@ local function HealthText(unit)
             local deficit = maxHp - hp
             if deficit <= 0 then return "" end
             return "-" .. Short(deficit)
+        elseif mode == "defizitprozent" then
+            local deficit = maxHp - hp
+            if deficit <= 0 then return pct .. "%" end
+            return "-" .. Short(deficit) .. " · " .. pct .. "%"
         end
         return Short(hp) .. " · " .. pct .. "%"
     end
 
     -- Secret values: let Blizzard functions do the formatting.
+    local function SecretDeficitText()
+        if not UnitHealthMissing then return nil end
+        local ok, missing = pcall(UnitHealthMissing, unit)
+        local text = ok and SafeAbbreviate(missing)
+        if not text then return nil end
+        local okFmt, s = pcall(string.format, "-%s", text)
+        if okFmt then return s end
+    end
+
     if mode == "prozent" then
         return SecretPercentText(unit)
     elseif mode == "zahl" then
         return SafeAbbreviate(hp)
     elseif mode == "defizit" then
-        if UnitHealthMissing then
-            local ok, missing = pcall(UnitHealthMissing, unit)
-            local text = ok and SafeAbbreviate(missing)
-            if text then
-                local okFmt, s = pcall(string.format, "-%s", text)
-                if okFmt then return s end
-            end
+        return SecretDeficitText() or SecretPercentText(unit)
+    elseif mode == "defizitprozent" then
+        local deficit, pct = SecretDeficitText(), SecretPercentText(unit)
+        if deficit and pct then
+            local ok, s = pcall(string.format, "%s · %s", deficit, pct)
+            if ok then return s end
         end
-        return SecretPercentText(unit)
+        return deficit or pct
     end
     local number, pct = SafeAbbreviate(hp), SecretPercentText(unit)
     if number and pct then
