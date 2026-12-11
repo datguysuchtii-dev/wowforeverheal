@@ -43,6 +43,34 @@ ns.DEFAULTS = {
         raidSalvation = true,
         position = nil,
     },
+
+    combatText = {
+        enabled = true,
+        hideBlizzard = true,
+        outgoing = true,
+        incoming = true,
+        onNameplates = true,
+        schoolColors = false, -- color direct spell damage by magic school
+        fontSize = 18,
+        incomingPosition = nil,
+        outgoingPosition = nil,
+        savedCVars = nil,     -- Blizzard settings before we hid their numbers
+        categories = {
+            melee = { show = true, color = { 1, 1, 1 } },
+            ability = { show = true, color = { 1, 0.85, 0.4 } },
+            spell = { show = true, color = { 0.4, 0.7, 1 } },
+            bleed = { show = true, color = { 0.9, 0.1, 0.1 } },
+            dot = { show = true, color = { 0.7, 0.35, 1 } },
+            miss = { show = true, color = { 0.6, 0.6, 0.6 } },
+            heal = { show = true, color = { 0.2, 1, 0.2 } },
+            hot = { show = true, color = { 0.4, 1, 0.8 } },
+        },
+    },
+
+    rogue = {
+        finisherDamage = true,
+        fontSize = 12,
+    },
 }
 
 local PREFIX = "|cff66ccffForeverHeal|r: "
