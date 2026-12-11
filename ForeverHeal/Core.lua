@@ -35,7 +35,8 @@ ns.DEFAULTS = {
         main = { 1, 0.85, 0.1 },
         second = { 0, 0.9, 0.9 },
     },
-    tankColorBars = false,    -- color the whole health bar instead of a border
+    tankColorBars = false,
+    skin = "schlicht",        -- design, see ns.SKINS in Frames.lua    -- color the whole health bar instead of a border
 
     bindings = {
         { key = "BUTTON1", mod = "", action = "target" },

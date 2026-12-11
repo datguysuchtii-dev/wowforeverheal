@@ -747,7 +747,33 @@ end
 -- Window and tabs
 ---------------------------------------------------------------------------
 
-local TAB_NAMES = { "Anzeige", "Klicks", "Tanks & Buffs", "Kampf" }
+---------------------------------------------------------------------------
+-- Tab: Design
+---------------------------------------------------------------------------
+
+local function BuildDesignPanel(panel)
+    Label(panel, "Design der Rahmen", "GameFontNormalLarge", 8, -4)
+    local intro = Label(panel,
+        "Wirkt sofort, auch im Kampf. Dringend-Effekt, Aggro-, Debuff- und Tank-Ränder bleiben in jedem Design gleich.",
+        "GameFontHighlightSmall", 8, -26)
+    intro:SetWidth(580)
+
+    local y = -56
+    for _, skin in ipairs(ns.SKINS) do
+        Radio(panel, skin.label, 8, y,
+            function() return ns.db.skin == skin.key end,
+            function()
+                ns.db.skin = skin.key
+                ns.RefreshVisuals()
+                panel:Refresh()
+            end)
+        local info = Label(panel, skin.info, "GameFontDisableSmall", 36, y - 22)
+        info:SetWidth(550)
+        y = y - 56
+    end
+end
+
+local TAB_NAMES = { "Anzeige", "Design", "Klicks", "Tanks & Buffs", "Kampf" }
 
 local function SelectTab(index)
     for i, panel in ipairs(panels) do
@@ -784,16 +810,17 @@ local function CreateWindow()
     title:SetPoint("TOP", 0, -6)
 
     for i, name in ipairs(TAB_NAMES) do
-        local tab = Button(frame, name, 130, function() SelectTab(i) end)
-        tab:SetPoint("TOPLEFT", 16 + (i - 1) * 136, -30)
+        local tab = Button(frame, name, 112, function() SelectTab(i) end)
+        tab:SetPoint("TOPLEFT", 16 + (i - 1) * 116, -30)
         tabs[i] = tab
         panels[i] = NewPanel(frame)
     end
 
     BuildDisplayPanel(panels[1])
-    BuildClickPanel(panels[2])
-    BuildTankBuffPanel(panels[3])
-    BuildFinisherPanel(panels[4])
+    BuildDesignPanel(panels[2])
+    BuildClickPanel(panels[3])
+    BuildTankBuffPanel(panels[4])
+    BuildFinisherPanel(panels[5])
 
     local close = Button(frame, "Schließen", 110, function() frame:Hide() end)
     close:SetPoint("BOTTOMRIGHT", -16, 14)

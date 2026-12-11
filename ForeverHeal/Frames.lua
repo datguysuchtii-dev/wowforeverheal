@@ -9,6 +9,50 @@ local BAR_TEXTURE = "Interface\\Buttons\\WHITE8X8"
 local FONT = STANDARD_TEXT_FONT
 local MAX_DEBUFFS = 3
 
+---------------------------------------------------------------------------
+-- Designs (skins). Purely visual, so they can switch even in combat.
+---------------------------------------------------------------------------
+
+ns.SKINS = {
+    {
+        key = "schlicht", label = "Schlicht",
+        info = "Flache Balken, Text in der Mitte (Standard).",
+        texture = BAR_TEXTURE, background = { 0, 0, 0, 0.8 }, missing = { 0.12, 0.12, 0.12, 1 },
+        textLayout = "center",
+    },
+    {
+        key = "dunkel", label = "Dunkel",
+        info = "Leben dunkelgrau, fehlendes Leben leuchtet in Klassenfarbe – Verletzte fallen sofort auf.",
+        texture = BAR_TEXTURE, background = { 0, 0, 0, 0.9 }, missing = { 0.12, 0.12, 0.12, 1 },
+        textLayout = "center", darkBar = true,
+    },
+    {
+        key = "klassisch", label = "Klassisch",
+        info = "Blizzard-Balken mit Glanz und hellem Rand, wie die Standard-Raidrahmen.",
+        texture = "Interface\\TargetingFrame\\UI-StatusBar", background = { 0, 0, 0, 0.75 },
+        missing = { 0.1, 0.1, 0.1, 0.9 }, textLayout = "center", frameBorder = { 0.55, 0.55, 0.55, 1 },
+    },
+    {
+        key = "modern", label = "Modern",
+        info = "Verlauf im Balken, Name oben links, Leben unten rechts, feiner Rand.",
+        texture = BAR_TEXTURE, background = { 0.05, 0.05, 0.07, 0.95 }, missing = { 0.08, 0.08, 0.1, 1 },
+        textLayout = "split", gradient = true, frameBorder = { 0, 0, 0, 1 },
+    },
+    {
+        key = "transparent", label = "Durchsichtig",
+        info = "Halb durchsichtig, damit der Bildschirm frei bleibt – nur Verletzte stechen heraus.",
+        texture = BAR_TEXTURE, background = { 0, 0, 0, 0.25 }, missing = { 0.3, 0, 0, 0.35 },
+        textLayout = "center", barAlpha = 0.55,
+    },
+}
+
+function ns.CurrentSkin()
+    for _, skin in ipairs(ns.SKINS) do
+        if skin.key == ns.db.skin then return skin end
+    end
+    return ns.SKINS[1]
+end
+
 local buttons = {}
 local headers = {}
 ns.buttons = buttons
@@ -189,7 +233,14 @@ local function UpdateName(b)
     SafeSetText(b.nameText, UnitName(unit))
     local _, class = UnitClass(unit)
     local color = class and not IsSecret(class) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-    if ns.db.classColors and color then
+    local skin = ns.CurrentSkin()
+    if skin.darkBar then
+        -- Health dark, the missing part glows in the class color.
+        b.health:SetStatusBarColor(0.2, 0.2, 0.2)
+        local c = (ns.db.classColors and color) or { r = 0.8, g = 0.1, b = 0.1 }
+        b.missing:SetColorTexture(c.r * 0.75, c.g * 0.75, c.b * 0.75, 1)
+        if color then b.nameText:SetTextColor(color.r, color.g, color.b) else b.nameText:SetTextColor(1, 1, 1) end
+    elseif ns.db.classColors and color then
         b.health:SetStatusBarColor(color.r * 0.85, color.g * 0.85, color.b * 0.85)
         b.nameText:SetTextColor(1, 1, 1)
     else
@@ -381,6 +432,30 @@ end
 -- Button creation and layout
 ---------------------------------------------------------------------------
 
+local function ApplySkin(b, skin)
+    b.bg:SetColorTexture(unpack(skin.background))
+    -- The dark design colors the missing part per unit (UpdateName).
+    if not skin.darkBar then b.missing:SetColorTexture(unpack(skin.missing)) end
+    if b.skinTexture ~= skin.texture then
+        b.skinTexture = skin.texture
+        b.health:SetStatusBarTexture(skin.texture)
+        b.incoming:SetStatusBarTexture(skin.texture)
+        -- keep incoming heals glued to the end of the health fill
+        local fill = b.health:GetStatusBarTexture()
+        b.incoming:ClearAllPoints()
+        b.incoming:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+        b.incoming:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT")
+    end
+    b.health:SetAlpha(skin.barAlpha or 1)
+    b.gradient:SetShown(skin.gradient == true)
+    if skin.frameBorder then
+        b.frameBorder:SetColor(unpack(skin.frameBorder))
+        b.frameBorder:Show()
+    else
+        b.frameBorder:Hide()
+    end
+end
+
 local function ApplyButtonFonts(b)
     local height = b:GetHeight()
     local nameSize = math.max(8, math.floor(height * 0.28 + 0.5))
@@ -389,14 +464,27 @@ local function ApplyButtonFonts(b)
     b.healthText:SetFont(FONT, textSize, "OUTLINE")
     b.nameText:SetWidth(b:GetWidth() - 6)
     b.nameText:ClearAllPoints()
-    if ns.db.textMode == "keine" then
+    b.healthText:ClearAllPoints()
+    local skin = ns.CurrentSkin()
+    if skin.textLayout == "split" then
+        b.nameText:SetJustifyH("LEFT")
+        b.nameText:SetPoint("TOPLEFT", 4, -3)
+        b.nameText:SetWidth(b:GetWidth() - 22)
+        b.healthText:SetJustifyH("RIGHT")
+        b.healthText:SetPoint("BOTTOMRIGHT", -4, 3)
+        b.healthText:SetShown(ns.db.textMode ~= "keine")
+    elseif ns.db.textMode == "keine" then
+        b.nameText:SetJustifyH("CENTER")
         b.nameText:SetPoint("CENTER", 0, 0)
         b.healthText:Hide()
     else
+        b.nameText:SetJustifyH("CENTER")
+        b.healthText:SetJustifyH("CENTER")
         b.nameText:SetPoint("CENTER", 0, height * 0.16)
         b.healthText:SetPoint("CENTER", 0, -height * 0.18)
         b.healthText:Show()
     end
+    ApplySkin(b, skin)
     local iconSize = math.max(8, math.floor(height * 0.3))
     for _, icon in ipairs(b.debuffs) do
         icon:SetSize(iconSize, iconSize)
@@ -412,6 +500,7 @@ local function InitButton(b, header)
     local bg = b:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(b)
     bg:SetColorTexture(0, 0, 0, 0.8)
+    b.bg = bg
 
     local health = CreateFrame("StatusBar", nil, b)
     health:SetPoint("TOPLEFT", 1, -1)
@@ -422,6 +511,7 @@ local function InitButton(b, header)
     local missing = health:CreateTexture(nil, "BACKGROUND")
     missing:SetAllPoints(health)
     missing:SetColorTexture(0.12, 0.12, 0.12, 1)
+    b.missing = missing
     b.health = health
 
     -- Incoming heals: a second bar that starts where the health fill ends.
@@ -444,6 +534,21 @@ local function InitButton(b, header)
     local overlay = CreateFrame("Frame", nil, b)
     overlay:SetAllPoints(b)
     overlay:SetFrameLevel(health:GetFrameLevel() + 5)
+
+    -- Skin extras: a dark gradient over the bar and a 1px frame border.
+    local gradient = overlay:CreateTexture(nil, "BACKGROUND")
+    gradient:SetPoint("TOPLEFT", 1, -1)
+    gradient:SetPoint("BOTTOMRIGHT", -1, 1)
+    gradient:SetColorTexture(1, 1, 1, 1)
+    if gradient.SetGradient and CreateColor then
+        gradient:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.45), CreateColor(1, 1, 1, 0.12))
+    else
+        gradient:SetColorTexture(0, 0, 0, 0.2)
+    end
+    gradient:Hide()
+    b.gradient = gradient
+    b.frameBorder = CreateBorder(overlay, 1, 0)
+    b.frameBorder:Hide()
 
     b.nameText = overlay:CreateFontString(nil, "OVERLAY")
     b.nameText:SetWordWrap(false)
