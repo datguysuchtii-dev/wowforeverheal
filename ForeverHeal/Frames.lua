@@ -107,8 +107,33 @@ local function SecretPercentText(unit)
     if okFmt then return text end
 end
 
+-- Text mode for a unit: main and second tank can have their own.
+local function TextModeFor(unit)
+    local rank = unit and ns.TankRank and ns.TankRank(unit)
+    local own = rank == "main" and ns.db.textModeMain or rank == "second" and ns.db.textModeSecond
+    if own and own ~= "gruppe" then return own end
+    return ns.db.textMode
+end
+ns.TextModeFor = TextModeFor
+
+local function JoinSecret(...)
+    local parts = {}
+    for i = 1, select("#", ...) do
+        local part = select(i, ...)
+        if part then parts[#parts + 1] = part end
+    end
+    if #parts == 0 then return nil end
+    local ok, text = pcall(function()
+        local out = parts[1]
+        for i = 2, #parts do out = string.format("%s · %s", out, parts[i]) end
+        return out
+    end)
+    if ok then return text end
+    return parts[1]
+end
+
 local function HealthText(unit)
-    local mode = ns.db.textMode
+    local mode = TextModeFor(unit)
     if mode == "keine" then return nil end
     local hp, maxHp = UnitHealth(unit), UnitHealthMax(unit)
 
@@ -129,6 +154,14 @@ local function HealthText(unit)
             local deficit = maxHp - hp
             if deficit <= 0 then return pct .. "%" end
             return "-" .. Short(deficit) .. " · " .. pct .. "%"
+        elseif mode == "lebendefizit" then
+            local deficit = maxHp - hp
+            if deficit <= 0 then return Short(hp) end
+            return Short(hp) .. " · -" .. Short(deficit)
+        elseif mode == "alles" then
+            local deficit = maxHp - hp
+            if deficit <= 0 then return Short(hp) .. " · " .. pct .. "%" end
+            return "-" .. Short(deficit) .. " · " .. Short(hp) .. " · " .. pct .. "%"
         end
         return Short(hp) .. " · " .. pct .. "%"
     end
@@ -156,6 +189,10 @@ local function HealthText(unit)
             if ok then return s end
         end
         return deficit or pct
+    elseif mode == "lebendefizit" then
+        return JoinSecret(SafeAbbreviate(hp), SecretDeficitText())
+    elseif mode == "alles" then
+        return JoinSecret(SecretDeficitText(), SafeAbbreviate(hp), SecretPercentText(unit))
     end
     local number, pct = SafeAbbreviate(hp), SecretPercentText(unit)
     if number and pct then
@@ -272,8 +309,13 @@ local function UpdateName(b)
     end
 end
 
+local ApplyButtonFonts
+
 local function UpdateHealth(b)
     local unit = b.unit
+    if b.layoutNoText ~= nil and b.layoutNoText ~= (TextModeFor(unit) == "keine") then
+        ApplyButtonFonts(b)
+    end
     local hp, maxHp = UnitHealth(unit), UnitHealthMax(unit)
     pcall(b.health.SetMinMaxValues, b.health, 0, maxHp)
     pcall(b.health.SetValue, b.health, hp)
@@ -456,7 +498,7 @@ local function ApplySkin(b, skin)
     end
 end
 
-local function ApplyButtonFonts(b)
+function ApplyButtonFonts(b)
     local height = b:GetHeight()
     local nameSize = math.max(8, math.floor(height * 0.28 + 0.5))
     local textSize = math.max(7, math.floor(height * 0.26 + 0.5))
@@ -466,14 +508,16 @@ local function ApplyButtonFonts(b)
     b.nameText:ClearAllPoints()
     b.healthText:ClearAllPoints()
     local skin = ns.CurrentSkin()
+    local noText = TextModeFor(b.unit) == "keine"
+    b.layoutNoText = noText
     if skin.textLayout == "split" then
         b.nameText:SetJustifyH("LEFT")
         b.nameText:SetPoint("TOPLEFT", 4, -3)
         b.nameText:SetWidth(b:GetWidth() - 22)
         b.healthText:SetJustifyH("RIGHT")
         b.healthText:SetPoint("BOTTOMRIGHT", -4, 3)
-        b.healthText:SetShown(ns.db.textMode ~= "keine")
-    elseif ns.db.textMode == "keine" then
+        b.healthText:SetShown(not noText)
+    elseif noText then
         b.nameText:SetJustifyH("CENTER")
         b.nameText:SetPoint("CENTER", 0, 0)
         b.healthText:Hide()
@@ -694,6 +738,8 @@ local function CreateMover(header, label)
     local text = mover:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     text:SetPoint("CENTER")
     text:SetText(label)
+    mover.bg = bg
+    mover.text = text
     mover:SetScript("OnDragStart", function(self)
         if InCombatLockdown() then return end
         self:StartMoving()
@@ -711,10 +757,36 @@ local function CreateMover(header, label)
     header.mover = mover
 end
 
+-- The bar above each section is both its title and its drag handle.
+-- Unlocked it is always shown (to move the frames); locked it is only a
+-- title and can be hidden or emptied.
 function ns.ApplyLock()
+    local t = ns.db.titles
     for _, header in ipairs(headers) do
-        local show = not ns.db.locked and (not header.isTank or ns.db.showTanks)
-        header.mover:SetShown(show)
+        local mover = header.mover
+        local label = header.isTank and t.tank or t.group
+        local unlocked = not ns.db.locked
+        local hasText = label ~= nil and strtrim(label) ~= ""
+        mover.text:SetText(hasText and label or (unlocked and "(verschieben)" or ""))
+        mover.text:SetTextColor(t.textColor[1], t.textColor[2], t.textColor[3])
+        local c = t.color
+        if t.style == "text" and not unlocked then
+            mover.bg:Hide()
+        else
+            mover.bg:SetColorTexture(c[1], c[2], c[3], c[4] or 0.85)
+            mover.bg:Show()
+        end
+        mover.text:ClearAllPoints()
+        if t.align == "links" then
+            mover.text:SetPoint("LEFT", 4, 0)
+        else
+            mover.text:SetPoint("CENTER")
+        end
+        mover:SetWidth(math.max(170, (mover.text:GetStringWidth() or 0) + 16))
+        mover:EnableMouse(unlocked)
+        local sectionOn = not header.isTank or ns.db.showTanks
+        local show = sectionOn and (unlocked or (t.show and hasText))
+        mover:SetShown(show and true or false)
     end
 end
 

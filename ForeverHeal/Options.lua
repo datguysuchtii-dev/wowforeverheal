@@ -140,6 +140,57 @@ local function ColorSwatch(panel, text, x, y, color, onChange)
     return swatch
 end
 
+-- A button that cycles through choices: left click forward, right click back.
+local function Selector(panel, text, x, y, width, choices, get, set)
+    local label = Label(panel, text, "GameFontHighlight", x, y - 4)
+    local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    button:SetSize(width, 22)
+    button:SetPoint("TOPLEFT", x + 100, y)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local function index()
+        local current = get()
+        for i, choice in ipairs(choices) do
+            if choice[1] == current then return i end
+        end
+        return 1
+    end
+    button:SetScript("OnClick", function(_, mouse)
+        local i = index() + (mouse == "RightButton" and -1 or 1)
+        if i < 1 then i = #choices elseif i > #choices then i = 1 end
+        set(choices[i][1])
+        panel:Refresh()
+    end)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(text)
+        GameTooltip:AddLine("Linksklick: weiter, Rechtsklick: zurück", 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    button.Refresh = function(self) self:SetText(choices[index()][2]) end
+    button.label = label
+    table.insert(panel.controls, button)
+    return button
+end
+
+-- A one-line text field; saves on Enter or when it loses focus.
+local function TextField(panel, text, x, y, width, get, set)
+    local label = Label(panel, text, "GameFontHighlight", x, y - 4)
+    local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    box:SetSize(width, 20)
+    box:SetPoint("TOPLEFT", x + 106, y)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(40)
+    local function save(self) set(self:GetText()) end
+    box:SetScript("OnEnterPressed", function(self) save(self); self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self) self:SetText(get() or ""); self:ClearFocus() end)
+    box:SetScript("OnEditFocusLost", save)
+    box.Refresh = function(self) if not self:HasFocus() then self:SetText(get() or "") end end
+    box.label = label
+    table.insert(panel.controls, box)
+    return box
+end
+
 local function Radio(panel, text, x, y, isSelected, select)
     local radio = Check(panel, text, x, y, isSelected, function() select() end)
     return radio
@@ -178,7 +229,11 @@ local TEXT_MODES = {
     { "defizit", "Fehlendes Leben (Defizit)" },
     { "beides", "Lebenszahl + Prozent" },
     { "defizitprozent", "Fehlendes Leben + Prozent" },
+    { "lebendefizit", "Leben + Fehlendes Leben" },
+    { "alles", "Fehlend + Leben + Prozent" },
 }
+local TANK_TEXT_MODES = { { "gruppe", "Wie Gruppe" } }
+for _, mode in ipairs(TEXT_MODES) do TANK_TEXT_MODES[#TANK_TEXT_MODES + 1] = mode end
 
 local function BuildDisplayPanel(panel)
     local db = ns.db
@@ -187,18 +242,23 @@ local function BuildDisplayPanel(panel)
     local function Visuals() ns.RefreshVisuals() end
 
     Label(panel, "Text im Rahmen", "GameFontNormalLarge", 8, -4)
-    for i, mode in ipairs(TEXT_MODES) do
-        Radio(panel, mode[2], 8, -24 - (i - 1) * 24,
-            function() return db.textMode == mode[1] end,
-            function() db.textMode = mode[1]; Visuals() end)
-    end
+    Selector(panel, "Gruppe", 8, -28, 190, TEXT_MODES,
+        function() return db.textMode end, function(v) db.textMode = v; Visuals() end)
+    Selector(panel, "Main Tank", 8, -56, 190, TANK_TEXT_MODES,
+        function() return db.textModeMain end, function(v) db.textModeMain = v; Visuals() end)
+    Selector(panel, "Second Tank", 8, -84, 190, TANK_TEXT_MODES,
+        function() return db.textModeSecond end, function(v) db.textModeSecond = v; Visuals() end)
+    local modeHint = Label(panel,
+        "Klick wechselt die Anzeige (Rechtsklick zurück). Main/Second Tank gelten für deren Rahmen überall.",
+        "GameFontDisableSmall", 8, -112)
+    modeHint:SetWidth(290)
 
     Label(panel, "Größe", "GameFontNormalLarge", 8, -182)
     Slider(panel, "Breite", 8, -204, 50, 200, function() return L.width end, function(v) L.width = v; Layout() end)
     Slider(panel, "Höhe", 8, -250, 20, 80, function() return L.height end, function(v) L.height = v; Layout() end)
     Slider(panel, "Abstand", 8, -296, 0, 10, function() return L.spacing end, function(v) L.spacing = v; Layout() end)
     Slider(panel, "Gesamtgröße", 8, -342, 50, 200, function() return L.scale end, function(v) L.scale = v; Layout() end, " %")
-    Check(panel, "Rahmen sperren (Verschiebe-Leiste ausblenden)", 8, -392,
+    Check(panel, "Rahmen sperren (nicht mehr verschiebbar)", 8, -392,
         function() return db.locked end, function(v) db.locked = v; ns.ApplyLock() end)
     Check(panel, "Auch alleine anzeigen", 8, -418,
         function() return db.showSolo end, function(v) db.showSolo = v; Layout() end)
@@ -769,8 +829,29 @@ local function BuildDesignPanel(panel)
             end)
         local info = Label(panel, skin.info, "GameFontDisableSmall", 36, y - 22)
         info:SetWidth(550)
-        y = y - 56
+        y = y - 44
     end
+
+    local t = ns.db.titles
+    local function Titles() ns.ApplyLock() end
+    y = y - 8
+    Label(panel, "Überschriften der Bereiche", "GameFontNormalLarge", 8, y)
+    Check(panel, "Überschriften anzeigen (aus = nur die Mitglieder)", 8, y - 20,
+        function() return t.show end, function(v) t.show = v; Titles() end)
+    TextField(panel, "Gruppe:", 8, y - 50, 170,
+        function() return t.group end, function(v) t.group = v; Titles() end)
+    TextField(panel, "Tanks:", 310, y - 50, 170,
+        function() return t.tank end, function(v) t.tank = v; Titles() end)
+    Selector(panel, "Stil", 8, y - 78, 120, { { "balken", "Balken" }, { "text", "Nur Text" } },
+        function() return t.style end, function(v) t.style = v; Titles() end)
+    Selector(panel, "Ausrichtung", 310, y - 78, 120, { { "mitte", "Mitte" }, { "links", "Links" } },
+        function() return t.align end, function(v) t.align = v; Titles() end)
+    ColorSwatch(panel, "Balkenfarbe", 8, y - 108, function() return t.color end, Titles)
+    ColorSwatch(panel, "Schriftfarbe", 160, y - 108, function() return t.textColor end, Titles)
+    local titleHint = Label(panel,
+        "Leeres Textfeld = keine Überschrift. Solange die Rahmen nicht gesperrt sind, bleibt die Leiste zum Verschieben sichtbar.",
+        "GameFontDisableSmall", 8, y - 134)
+    titleHint:SetWidth(580)
 end
 
 local TAB_NAMES = { "Anzeige", "Design", "Klicks", "Tanks & Buffs", "Kampf" }

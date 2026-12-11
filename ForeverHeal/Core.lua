@@ -13,7 +13,18 @@ ns.DEFAULTS = {
         spacing = 3,
         scale = 100,          -- percent
     },
-    textMode = "prozent",     -- "keine", "prozent", "zahl", "defizit", "beides", "defizitprozent"
+    textMode = "prozent",     -- "keine", "prozent", "zahl", "defizit", "beides", "defizitprozent", "lebendefizit", "alles"
+    textModeMain = "gruppe",  -- main tank: own text mode, "gruppe" = same as the group
+    textModeSecond = "gruppe",
+    titles = {
+        show = true,
+        group = "ForeverHeal – Gruppe",
+        tank = "ForeverHeal – Tanks",
+        style = "balken",     -- "balken" (filled bar) or "text" (text only)
+        align = "mitte",      -- "mitte" or "links"
+        color = { 0.1, 0.4, 0.8, 0.85 },
+        textColor = { 1, 1, 1 },
+    },
     classColors = true,
     urgentThreshold = 35,     -- percent health below which the frame pulses
     aggroEnabled = true,
