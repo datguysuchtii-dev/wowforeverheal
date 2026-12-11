@@ -108,10 +108,32 @@ end
 local eventFrame = CreateFrame("Frame")
 local handlers = {}
 
+-- Lua errors are hidden by default in WoW, so ForeverHeal reports its own
+-- errors once in the chat and keeps them for /fh test.
+ns.errorList = {}
+local seenErrors = {}
+
+function ns.ReportError(err)
+    local msg = tostring(err)
+    if seenErrors[msg] then return end
+    seenErrors[msg] = true
+    table.insert(ns.errorList, msg)
+    ns.Print("|cffff5555Fehler:|r " .. msg)
+end
+
+function ns.Safe(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then ns.ReportError(err) end
+end
+
+-- event -> true when registered, or the error text when it failed
+ns.eventRegistration = {}
+
 function ns.On(event, fn)
     if not handlers[event] then
         handlers[event] = {}
-        pcall(eventFrame.RegisterEvent, eventFrame, event)
+        local ok, err = pcall(eventFrame.RegisterEvent, eventFrame, event)
+        ns.eventRegistration[event] = ok or tostring(err)
     end
     table.insert(handlers[event], fn)
 end
@@ -120,7 +142,8 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     local list = handlers[event]
     if not list then return end
     for i = 1, #list do
-        list[i](...)
+        local ok, err = pcall(list[i], ...)
+        if not ok then ns.ReportError(err) end
     end
 end)
 
@@ -142,7 +165,7 @@ end
 ns.On("PLAYER_REGEN_ENABLED", function()
     for key, fn in pairs(queued) do
         queued[key] = nil
-        fn()
+        ns.Safe(fn)
     end
 end)
 
@@ -239,6 +262,6 @@ ns.loginTasks = {}
 
 ns.On("PLAYER_LOGIN", function()
     for _, task in ipairs(ns.loginTasks) do
-        task()
+        ns.Safe(task)
     end
 end)

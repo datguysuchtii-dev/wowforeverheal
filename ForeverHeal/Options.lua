@@ -692,6 +692,44 @@ end
 
 ns.ToggleOptions = ToggleWindow
 
+---------------------------------------------------------------------------
+-- /fh test: prints what works and what does not
+---------------------------------------------------------------------------
+
+local function RunDiagnostics()
+    ns.Print("Test – " .. (GetAddOnMetadata and GetAddOnMetadata("ForeverHeal", "Version")
+        or (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("ForeverHeal", "Version")) or "?"))
+
+    local registration = ns.eventRegistration.COMBAT_LOG_EVENT_UNFILTERED
+    ns.Print("Kampflog angemeldet: " .. (registration == true and "ja" or ("nein – " .. tostring(registration))))
+    ns.Print("Kampflog-Ereignisse empfangen: " .. tostring(ns.combatLogEventCount or 0))
+    local status = ns.combatLogStatus == true and "funktioniert"
+        or ns.combatLogStatus == false and ("gesperrt – " .. tostring(ns.combatLogError))
+        or "noch nichts angekommen"
+    ns.Print("Kampflog-Status: " .. status)
+    ns.Print("Eigene Kampfzahlen eingeschaltet: " .. (ns.db.combatText.enabled and "ja" or "nein"))
+
+    for _, line in ipairs(ns.RogueDiagnostics and ns.RogueDiagnostics() or {}) do
+        ns.Print(line)
+    end
+
+    if #ns.errorList == 0 then
+        ns.Print("Keine Lua-Fehler aufgetreten.")
+    else
+        ns.Print(#ns.errorList .. " Lua-Fehler:")
+        for i = 1, math.min(5, #ns.errorList) do
+            ns.Print("  " .. ns.errorList[i])
+        end
+    end
+end
+
 SLASH_FOREVERHEAL1 = "/foreverheal"
 SLASH_FOREVERHEAL2 = "/fh"
-SlashCmdList.FOREVERHEAL = ToggleWindow
+SlashCmdList.FOREVERHEAL = function(input)
+    local command = strtrim(input or ""):lower()
+    if command == "test" then
+        ns.Safe(RunDiagnostics)
+    else
+        ToggleWindow()
+    end
+end

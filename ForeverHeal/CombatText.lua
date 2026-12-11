@@ -265,13 +265,18 @@ local function Direction(sourceGUID, destGUID, isHeal)
     return nil
 end
 
+ns.combatLogEventCount = 0
+
 local function OnCombatLog()
+    ns.combatLogEventCount = ns.combatLogEventCount + 1
     local s = ns.db and Settings()
     if not s or not s.enabled then return end
 
     local ok, _, subEvent, _, sourceGUID, _, _, _, destGUID, _, _, _,
         a1, a2, a3, a4, a5, a6, a7, a8, a9, a10 = pcall(CombatLogGetCurrentEventInfo)
     if not ok then
+        local _, err = pcall(CombatLogGetCurrentEventInfo)
+        ns.combatLogError = tostring(err)
         if ns.combatLogStatus ~= false then
             ns.combatLogStatus = false
             ns.ApplyBlizzardCombatText()
