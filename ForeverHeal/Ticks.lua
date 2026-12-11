@@ -38,14 +38,14 @@ local function ToNumber(text)
     return tonumber((text:gsub("[%.,](%d%d%d)", "%1"):gsub(",", ".")))
 end
 
-local function AuraTooltipText(unit, aura, index)
+local function AuraTooltipText(unit, aura, index, filter)
     if not C_TooltipInfo then return nil end
     local ok, data
     if C_TooltipInfo.GetUnitAuraByAuraInstanceID and aura.auraInstanceID and not IsSecret(aura.auraInstanceID) then
         ok, data = pcall(C_TooltipInfo.GetUnitAuraByAuraInstanceID, unit, aura.auraInstanceID)
     end
     if (not ok or not data) and C_TooltipInfo.GetUnitDebuff then
-        ok, data = pcall(C_TooltipInfo.GetUnitDebuff, unit, index, "HARMFUL|PLAYER")
+        ok, data = pcall(C_TooltipInfo.GetUnitDebuff, unit, index, filter or "HARMFUL|PLAYER")
     end
     if not ok or not data or not data.lines then return nil end
     local parts = {}
@@ -159,13 +159,41 @@ end
 -- Following your debuffs on the target
 ---------------------------------------------------------------------------
 
+-- Your debuffs on a unit as { aura, index } pairs. Tries the PLAYER
+-- filter first and otherwise checks who cast each debuff.
+local function IsMine(aura)
+    local ok, mine = pcall(function()
+        if aura.isFromPlayerOrPlayerPet == true then return true end
+        local source = aura.sourceUnit
+        return source ~= nil and (source == "player" or source == "pet" or UnitIsUnit(source, "player"))
+    end)
+    return ok and mine == true
+end
+
+local function OwnDebuffs(unit)
+    local list = {}
+    if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return list end
+    for i = 1, 40 do
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HARMFUL|PLAYER")
+        if not ok or not aura then break end
+        list[#list + 1] = { aura = aura, index = i, filter = "HARMFUL|PLAYER" }
+    end
+    if #list > 0 then return list end
+    for i = 1, 40 do
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HARMFUL")
+        if not ok or not aura then break end
+        if IsMine(aura) then list[#list + 1] = { aura = aura, index = i, filter = "HARMFUL" } end
+    end
+    return list
+end
+ns.OwnDebuffs = OwnDebuffs
+
 local function Scan()
     stats.scans = stats.scans + 1
     local seen = {}
-    if ns.db.ticks.enabled and UnitExists("target") and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-        for i = 1, 40 do
-            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "target", i, "HARMFUL|PLAYER")
-            if not ok or not aura then break end
+    if ns.db.ticks.enabled and UnitExists("target") then
+        for _, entry in ipairs(OwnDebuffs("target")) do
+            local aura, i = entry.aura, entry.index
             local key = aura.auraInstanceID
             local okTime, start, finish = pcall(function()
                 if aura.duration > 0 then return aura.expirationTime - aura.duration, aura.expirationTime end
@@ -176,7 +204,7 @@ local function Scan()
                 seen[key] = true
                 local info = tracked[key]
                 if not info or info.finish ~= finish then
-                    local text = AuraTooltipText("target", aura, i)
+                    local text = AuraTooltipText("target", aura, i, entry.filter)
                     local amount, interval = ParseTick(text, aura.duration)
                     if not amount and info then amount, interval = info.amount, info.interval end
                     if amount and interval and interval > 0 then
@@ -279,6 +307,18 @@ local descriptionCache = {}
 
 local function SpellDescription(spellID)
     if descriptionCache[spellID] then return descriptionCache[spellID] end
+    local plain
+    if C_Spell and C_Spell.GetSpellDescription then
+        local ok, value = pcall(C_Spell.GetSpellDescription, spellID)
+        if ok then plain = value end
+    elseif GetSpellDescription then
+        local ok, value = pcall(GetSpellDescription, spellID)
+        if ok then plain = value end
+    end
+    if plain and not IsSecret(plain) and plain ~= "" then
+        descriptionCache[spellID] = plain
+        return plain
+    end
     if not (C_TooltipInfo and C_TooltipInfo.GetSpellByID) then return nil end
     local ok, data = pcall(C_TooltipInfo.GetSpellByID, spellID)
     if not ok or not data or not data.lines then return nil end
@@ -400,6 +440,10 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
         if not info.fromCast and info.name and info.name == name then return end
     end
     local amount, interval, duration = TickFromSpell(spellID, dot)
+    stats2.lastSpell = (name or tostring(spellID)) .. " (ID " .. spellID .. ")"
+    stats2.lastText = SpellDescription(spellID)
+    stats2.lastResult = amount and string.format("%s Schaden alle %s Sek., %s Sek. lang", amount, interval, duration)
+        or "kein Schaden erkannt"
     if not amount then return end
     local now = GetTime()
     tracked["cast:" .. (name or spellID)] = {
@@ -428,18 +472,28 @@ ns.On("PLAYER_REGEN_ENABLED", PrimeDescriptions)
 -- /fh tick: shows what ForeverHeal sees on your target right now.
 function ns.TickDebug()
     ns.Print("Tick-Diagnose für dein Ziel:")
+    if stats2.lastSpell then
+        ns.Print("  Letzter DoT-Zauber: " .. stats2.lastSpell .. " – " .. stats2.lastResult)
+        ns.Print("  Beschreibung: " .. (stats2.lastText or "(nicht lesbar)"))
+    end
     if not UnitExists("target") then ns.Print("  Kein Ziel.") return end
     local any = false
+    local allDebuffs = 0
     for i = 1, 40 do
-        local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "target", i, "HARMFUL|PLAYER")
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "target", i, "HARMFUL")
         if not ok or not aura then break end
+        allDebuffs = allDebuffs + 1
+    end
+    ns.Print("  Debuffs auf dem Ziel insgesamt: " .. allDebuffs)
+    for _, entry in ipairs(OwnDebuffs("target")) do
+        local aura, i = entry.aura, entry.index
         any = true
         local name = IsSecret(aura.name) and "(geschützt)" or tostring(aura.name)
         local times = (IsSecret(aura.duration) or IsSecret(aura.expirationTime)) and "geschützt"
             or string.format("%.1f Sek.", aura.duration or 0)
         ns.Print(string.format("  %s – Laufzeit: %s, ID: %s", name, times,
             IsSecret(aura.spellId) and "geschützt" or tostring(aura.spellId)))
-        local text = AuraTooltipText("target", aura, i)
+        local text = AuraTooltipText("target", aura, i, entry.filter)
         ns.Print("  Tooltip: " .. (text and text ~= "" and text or "(nicht lesbar)"))
         local amount, interval = ParseTick(text, not IsSecret(aura.duration) and aura.duration or nil)
         ns.Print("  Erkannt: " .. (amount and string.format("%s Schaden alle %s Sek.", amount, interval) or "nichts"))
