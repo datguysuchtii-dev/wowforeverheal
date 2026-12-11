@@ -200,6 +200,25 @@ local function UpdateName(b)
             b.nameText:SetTextColor(1, 1, 1)
         end
     end
+
+    -- Main tank / second tank: colored border and a small MT/ST tag,
+    -- optionally the whole bar in the tank color.
+    local rank = ns.TankRank(unit)
+    local tankColor = rank and ns.db.tankColors[rank]
+    if tankColor then
+        b.tankBorder:SetColor(tankColor[1], tankColor[2], tankColor[3], 1)
+        b.tankBorder:Show()
+        b.tankTag:SetText(rank == "main" and "MT" or "ST")
+        b.tankTag:SetTextColor(tankColor[1], tankColor[2], tankColor[3])
+        b.tankTag:Show()
+        if ns.db.tankColorBars then
+            b.health:SetStatusBarColor(tankColor[1], tankColor[2], tankColor[3])
+            b.nameText:SetTextColor(1, 1, 1)
+        end
+    else
+        b.tankBorder:Hide()
+        b.tankTag:Hide()
+    end
 end
 
 local function UpdateHealth(b)
@@ -454,9 +473,16 @@ local function InitButton(b, header)
     anim:Play()
     b.urgent = urgent
 
+    b.tankBorder = CreateBorder(overlay, 2, 4)
+    b.tankBorder:Hide()
+    b.tankTag = overlay:CreateFontString(nil, "OVERLAY")
+    b.tankTag:SetFont(FONT, 9, "OUTLINE")
+    b.tankTag:SetPoint("TOPRIGHT", -3, -3)
+    b.tankTag:Hide()
     b.dispelBorder = CreateBorder(overlay, 2, 2)
     b.dispelBorder:Hide()
     b.aggroBorder = CreateBorder(overlay, 2, 0)
+    b.aggroBorder:SetFrameLevel(b.tankBorder:GetFrameLevel() + 2)
     b.aggroBorder:Hide()
     b.targetBorder = CreateBorder(overlay, 1, 0)
     b.targetBorder:SetColor(1, 1, 1, 0.9)
@@ -620,6 +646,7 @@ local function CreateHeader(name, isTank, maxButtons)
     header:SetAttribute("maxColumns", isTank and 2 or 8)
     if isTank then
         header:SetAttribute("nameList", "")
+        header:SetAttribute("sortMethod", "NAMELIST")
     else
         header:SetAttribute("groupBy", "GROUP")
         header:SetAttribute("groupingOrder", "1,2,3,4,5,6,7,8")
@@ -661,14 +688,22 @@ end
 function ns.UpdateTankList()
     if not ns.tankHeader then return end
     ns.RunOutOfCombat("tanks", function()
-        local names = {}
+        local main, second, others = {}, {}, {}
         if ns.db.showTanks then
             for index, unit in ipairs(ns.GroupUnits()) do
                 if ns.IsTank(unit) then
                     local name = RosterName(unit, IsInRaid() and index or nil)
-                    if name then names[#names + 1] = name end
+                    if name then
+                        local rank = ns.TankRank(unit)
+                        local list = rank == "main" and main or rank == "second" and second or others
+                        list[#list + 1] = name
+                    end
                 end
             end
+        end
+        local names = {}
+        for _, list in ipairs({ main, second, others }) do
+            for _, name in ipairs(list) do names[#names + 1] = name end
         end
         ns.tankNameList = table.concat(names, ",")
         ns.tankHeader:SetAttribute("nameList", ns.tankNameList)

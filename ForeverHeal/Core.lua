@@ -30,7 +30,12 @@ ns.DEFAULTS = {
     showTanks = true,
     tankScale = 125,          -- percent of the normal frame size
     tankPosition = nil,
-    manualTanks = {},         -- player names marked as tank by hand
+    manualTanks = {},         -- name -> "main", "second" or true (plain tank)
+    tankColors = {
+        main = { 1, 0.85, 0.1 },
+        second = { 0, 0.9, 0.9 },
+    },
+    tankColorBars = false,    -- color the whole health bar instead of a border
 
     bindings = {
         { key = "BUTTON1", mod = "", action = "target" },
@@ -206,6 +211,36 @@ local function ShortName(unit)
     local name = UnitName(unit)
     if ns.IsSecret(name) then return nil end
     return name
+end
+
+-- "main" or "second" for tanks given that role by hand, otherwise nil.
+function ns.TankRank(unit)
+    if not unit or not UnitExists(unit) then return nil end
+    local name = ShortName(unit)
+    local value = name and ns.db.manualTanks[name]
+    if value == "main" or value == "second" then return value end
+    return nil
+end
+
+-- Gives a manually marked tank a role; only one player per role.
+function ns.SetTankRole(name, role)
+    if role == "main" or role == "second" then
+        for other, value in pairs(ns.db.manualTanks) do
+            if value == role then ns.db.manualTanks[other] = true end
+        end
+        ns.db.manualTanks[name] = role
+    else
+        ns.db.manualTanks[name] = true
+    end
+end
+
+-- Role for a newly added tank: main first, then second, then plain.
+function ns.NextFreeTankRole()
+    local used = {}
+    for _, value in pairs(ns.db.manualTanks) do used[value] = true end
+    if not used.main then return "main" end
+    if not used.second then return "second" end
+    return nil
 end
 
 function ns.IsTank(unit)

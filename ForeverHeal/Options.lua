@@ -92,6 +92,54 @@ local function Slider(panel, text, x, y, minValue, maxValue, get, set, suffix)
     return slider
 end
 
+-- A small colored square that opens Blizzard's color picker.
+local function ColorSwatch(panel, text, x, y, color, onChange)
+    local swatch = CreateFrame("Button", nil, panel, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    swatch:SetSize(20, 20)
+    swatch:SetPoint("TOPLEFT", x, y)
+    local border = swatch:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints()
+    border:SetColorTexture(0.8, 0.8, 0.8)
+    local fill = swatch:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOPLEFT", 2, -2)
+    fill:SetPoint("BOTTOMRIGHT", -2, 2)
+    local label = Label(swatch, text, "GameFontHighlight")
+    label:SetPoint("LEFT", swatch, "RIGHT", 6, 0)
+
+    function swatch:Update()
+        local c = color()
+        fill:SetColorTexture(c[1], c[2], c[3])
+    end
+
+    swatch:SetScript("OnClick", function()
+        local c = color()
+        local previous = { c[1], c[2], c[3] }
+        local function apply(r, g, b)
+            c[1], c[2], c[3] = r, g, b
+            swatch:Update()
+            onChange()
+        end
+        local function picked() apply(ColorPickerFrame:GetColorRGB()) end
+        local function cancelled() apply(previous[1], previous[2], previous[3]) end
+        if ColorPickerFrame.SetupColorPickerAndShow then
+            ColorPickerFrame:SetupColorPickerAndShow({
+                r = c[1], g = c[2], b = c[3], hasOpacity = false,
+                swatchFunc = picked, cancelFunc = cancelled,
+            })
+        else
+            ColorPickerFrame.hasOpacity = false
+            ColorPickerFrame.previousValues = previous
+            ColorPickerFrame.func = picked
+            ColorPickerFrame.cancelFunc = cancelled
+            ColorPickerFrame:SetColorRGB(c[1], c[2], c[3])
+            ColorPickerFrame:Hide()
+            ShowUIPanel(ColorPickerFrame)
+        end
+    end)
+    swatch:Update()
+    return swatch
+end
+
 local function Radio(panel, text, x, y, isSelected, select)
     local radio = Check(panel, text, x, y, isSelected, function() select() end)
     return radio
@@ -375,7 +423,7 @@ end
 -- Tab: Tanks & Buffs
 ---------------------------------------------------------------------------
 
-local MAX_TANK_ROWS = 8
+local MAX_TANK_ROWS = 6
 local MAX_BUFF_ROWS = 5
 
 local function TanksChanged()
@@ -410,19 +458,39 @@ local function IsInMyGroup(unit)
     return unit and (UnitIsUnit(unit, "player") or UnitInParty(unit) or UnitInRaid(unit)) and true or false
 end
 
+local ROLE_WORDS = { mt = "main", main = "main", st = "second", second = "second" }
+local ROLE_LABELS = { main = "Main Tank", second = "Second Tank" }
+
 function ns.AddTank(input)
+    -- Optional first word: /tank mt [Name] or /tank st [Name]
+    local role
+    local first, rest = strtrim(input or ""):match("^(%S+)%s*(.*)$")
+    if first and ROLE_WORDS[first:lower()] then
+        role = ROLE_WORDS[first:lower()]
+        input = rest
+    end
     local name, unit = ResolveTankName(input)
     if not name then
         ns.Print("Bitte einen Spieler ins Ziel nehmen oder den Namen angeben, z. B. /tank Name")
         return
     end
-    ns.db.manualTanks[name] = true
+    for stored in pairs(ns.db.manualTanks) do
+        if stored ~= name and stored:lower() == name:lower() then
+            ns.db.manualTanks[stored] = nil
+        end
+    end
+    if not role and (ns.db.manualTanks[name] == "main" or ns.db.manualTanks[name] == "second") then
+        role = ns.db.manualTanks[name]
+    end
+    ns.SetTankRole(name, role or ns.NextFreeTankRole())
+    role = ns.db.manualTanks[name]
     TanksChanged()
     RefreshTankPanel()
+    local roleText = ROLE_LABELS[role] and (" als " .. ROLE_LABELS[role]) or ""
     if IsInMyGroup(unit) then
-        ns.Print(name .. " wird jetzt im Tank-Bereich angezeigt.")
+        ns.Print(name .. " wird jetzt" .. roleText .. " im Tank-Bereich angezeigt.")
     else
-        ns.Print(name .. " ist als Tank gemerkt, ist aber nicht in deiner Gruppe. "
+        ns.Print(name .. " ist" .. roleText .. " gemerkt, ist aber nicht in deiner Gruppe. "
             .. "Der Tank-Bereich zeigt nur Gruppenmitglieder – sobald ihr zusammen in einer Gruppe seid, erscheint der Rahmen.")
     end
 end
@@ -461,28 +529,49 @@ local function BuildTankBuffPanel(panel)
         function() return db.tankScale end, function(v) db.tankScale = v; CombatNote(ns.ApplyLayout()) end, " %")
     local info = Label(panel,
         "Automatisch erkannt werden Spieler mit Tank-Rolle oder Haupttank-Markierung im Raid. "
-        .. "Weitere Tanks legst du hier fest oder mit /tank (hinzufügen) und /rtank (entfernen) – "
-        .. "für dein Ziel oder mit Namen, z. B. /tank Name.",
+        .. "Weitere Tanks: /tank (Ziel) oder /tank Name, entfernen mit /rtank. "
+        .. "Der erste wird Main Tank, der zweite Second Tank; /tank mt bzw. /tank st legt es fest. "
+        .. "Der Knopf in der Liste wechselt die Rolle.",
         "GameFontHighlightSmall", 8, -100)
     info:SetWidth(280)
 
     tankPanel = panel
     local markButton = Button(panel, "Aktuelles Ziel als Tank", 200, function() ns.AddTank() end)
-    markButton:SetPoint("TOPLEFT", 8, -150)
+    markButton:SetPoint("TOPLEFT", 8, -172)
 
     local tankRows = {}
     for i = 1, MAX_TANK_ROWS do
         local row = CreateFrame("Frame", nil, panel)
         row:SetSize(280, 22)
-        row:SetPoint("TOPLEFT", 8, -180 - (i - 1) * 24)
+        row:SetPoint("TOPLEFT", 8, -202 - (i - 1) * 24)
         row.name = Label(row, "", "GameFontHighlight")
         row.name:SetPoint("LEFT", 4, 0)
-        row.remove = Button(row, "Entfernen", 90, function()
+        row.name:SetWidth(92)
+        row.name:SetWordWrap(false)
+        row.role = Button(row, "", 92, function()
+            local current = db.manualTanks[row.tankName]
+            local nextRole = current == "main" and "second" or current == "second" and nil or "main"
+            ns.SetTankRole(row.tankName, nextRole)
+            TanksChanged()
+            panel:Refresh()
+        end)
+        row.role:SetPoint("LEFT", 98, 0)
+        row.remove = Button(row, "Entfernen", 80, function()
             ns.RemoveTank(row.tankName)
         end)
-        row.remove:SetPoint("LEFT", 170, 0)
+        row.remove:SetPoint("LEFT", 194, 0)
         tankRows[i] = row
     end
+
+    local colorY = -202 - MAX_TANK_ROWS * 24 - 8
+    Label(panel, "Farben Main / Second Tank", "GameFontNormal", 8, colorY)
+    local function ColorsChanged() ns.UpdateAllButtons() end
+    ColorSwatch(panel, "Main Tank", 8, colorY - 20,
+        function() return db.tankColors.main end, ColorsChanged)
+    ColorSwatch(panel, "Second Tank", 140, colorY - 20,
+        function() return db.tankColors.second end, ColorsChanged)
+    Check(panel, "Ganzen Balken in der Tank-Farbe", 8, colorY - 46,
+        function() return db.tankColorBars end, function(v) db.tankColorBars = v; ColorsChanged() end)
 
     local right = 310
     Label(panel, "Buff-Knopf", "GameFontNormalLarge", right, -4)
@@ -524,12 +613,22 @@ local function BuildTankBuffPanel(panel)
 
     function panel:OnRefresh()
         local names = {}
+        local order = { main = 1, second = 2 }
         for name in pairs(db.manualTanks) do names[#names + 1] = name end
-        table.sort(names)
+        table.sort(names, function(a, b)
+            local oa, ob = order[db.manualTanks[a]] or 3, order[db.manualTanks[b]] or 3
+            if oa ~= ob then return oa < ob end
+            return a < b
+        end)
         for i, row in ipairs(tankRows) do
-            row.tankName = names[i]
-            row.name:SetText(names[i] or "")
-            row:SetShown(names[i] ~= nil)
+            local name = names[i]
+            row.tankName = name
+            row.name:SetText(name or "")
+            local role = name and db.manualTanks[name]
+            row.role:SetText(ROLE_LABELS[role] or "Tank")
+            local c = ROLE_LABELS[role] and db.tankColors[role]
+            if c then row.name:SetTextColor(c[1], c[2], c[3]) else row.name:SetTextColor(1, 1, 1) end
+            row:SetShown(name ~= nil)
         end
 
         local buffs = ns.AvailableBuffs()
