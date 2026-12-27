@@ -287,6 +287,11 @@ local function BuildDisplayPanel(panel)
         function() return db.aggroIgnoreTanks end, function(v) db.aggroIgnoreTanks = v; Visuals() end)
     local hint = Label(panel, "Orange = Bedrohung über dem Wert, Rot = hat Aggro.", "GameFontDisableSmall", right, -346)
     hint:SetWidth(280)
+
+    Label(panel, "Blizzard-Fenster", "GameFontNormalLarge", right, -376)
+    Check(panel, "Blizzards Gruppen-/Raidfenster ausblenden", right, -396,
+        function() return db.hideBlizzardFrames end,
+        function(v) db.hideBlizzardFrames = v; CombatNote(ns.ApplyBlizzardFrames()) end)
 end
 
 ---------------------------------------------------------------------------
@@ -829,6 +834,22 @@ local function BuildFinisherPanel(panel)
     local missing = Label(panel, "", "GameFontDisableSmall", right, y - 6)
     missing:SetWidth(280)
 
+    local combo = ns.db.combo
+    local function Combo() if ns.UpdateComboPoints then ns.UpdateComboPoints() end end
+    Label(panel, "Combo-Punkte (Schurke, Katze)", "GameFontNormalLarge", right, -282)
+    Check(panel, "An der Namensplakette des Ziels", right, -302,
+        function() return combo.nameplate end, function(v) combo.nameplate = v; Combo() end)
+    Check(panel, "Am Zielfenster (über dem Namen)", right, -326,
+        function() return combo.targetFrame end, function(v) combo.targetFrame = v; Combo() end)
+    Slider(panel, "Punktgröße", right, -352, 6, 20,
+        function() return combo.size end, function(v) combo.size = v; Combo() end)
+
+    local dots = Button(panel, "DoT-Anzeige (DoesItDie) einstellen …", 280, function()
+        if window then window:Hide() end
+        if ns.OpenDotOptions then ns.OpenDotOptions() end
+    end)
+    dots:SetPoint("TOPLEFT", right, -408)
+
     function panel:OnRefresh()
         local unavailable = {}
         for _, control in ipairs(self.controls) do
@@ -1006,7 +1027,7 @@ local function CreateWindow()
 
     local close = Button(frame, "Schließen", 110, function() frame:Hide() end)
     close:SetPoint("BOTTOMRIGHT", -16, 14)
-    local version = Label(frame, "Tipp: Blizzards eigene Gruppen-/Raidfenster kannst du im Bearbeitungsmodus ausblenden.",
+    local version = Label(frame, "Tipp: Blizzards Gruppen-/Raidfenster kannst du unter Anzeige ausblenden.",
         "GameFontDisableSmall")
     version:SetPoint("BOTTOMLEFT", 16, 20)
 

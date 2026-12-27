@@ -69,11 +69,20 @@ local function Remaining(aura)
     return expires - GetTime()
 end
 
+local function FindBuff(unit, name)
+    -- Looked up by the game itself, so it also works when aura names are secret.
+    if C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName then
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, name, "HELPFUL")
+        if ok then return aura end
+    end
+    return ns.FindAuraByName(unit, name, "HELPFUL")
+end
+
 local function HasBuff(unit, def)
     for _, id in ipairs({ def.id, def.group }) do
         local name = id and ns.SpellName(id)
         if name then
-            local aura = ns.FindAuraByName(unit, name, "HELPFUL")
+            local aura = FindBuff(unit, name)
             if aura and Remaining(aura) > REFRESH_SECONDS then return true end
         end
     end
@@ -108,16 +117,40 @@ local function MyBlessingOn(unit)
     return nil
 end
 
-local function CanBuff(unit)
-    if not UnitExists(unit) then return false end
-    if IsTrue(UnitIsDeadOrGhost(unit)) then return false end
-    local connected = UnitIsConnected(unit)
-    if IsSecret(connected) or not connected then return false end
-    if IsTrue(UnitIsUnit(unit, "player")) then return true end
-    if not IsTrue(UnitIsVisible(unit)) then return false end
-    local inRange, checked = UnitInRange(unit)
-    if IsSecret(inRange) or IsSecret(checked) then return false end
-    return not checked or inRange
+-- Plain true/false, or nil when the game does not tell (secret or no answer).
+local function Known(fn, ...)
+    if not fn then return nil end
+    local ok, value = pcall(fn, ...)
+    if not ok or value == nil or IsSecret(value) then return nil end
+    return value and true or false
+end
+
+-- Whether the unit can get a buff now; false plus a reason when not.
+-- Values the game keeps secret count as "yes": the cast itself then tells
+-- (Forever hides some of them for group members even out of combat, which
+-- used to skip everyone but yourself).
+local function CanBuff(unit, spellID)
+    if not UnitExists(unit) then return false, "fehlt" end
+    if Known(UnitIsDeadOrGhost, unit) == true then return false, "tot" end
+    if Known(UnitIsConnected, unit) == false then return false, "offline" end
+    if Known(UnitIsUnit, unit, "player") == true then return true end
+    if Known(UnitIsVisible, unit) == false then return false, "zu weit weg" end
+    -- The buff's own range is the best check; UnitInRange (about 40 m) is the fallback.
+    local name = spellID and ns.SpellName(spellID)
+    if name and C_Spell and C_Spell.IsSpellInRange then
+        local inSpellRange = Known(C_Spell.IsSpellInRange, name, unit)
+        if inSpellRange ~= nil then
+            if inSpellRange then return true end
+            return false, "außer Reichweite"
+        end
+    end
+    if UnitInRange then
+        local ok, inRange, checked = pcall(UnitInRange, unit)
+        if ok and not IsSecret(inRange) and not IsSecret(checked) and checked and not inRange then
+            return false, "außer Reichweite"
+        end
+    end
+    return true
 end
 
 local function UsesMana(unit)
@@ -176,20 +209,24 @@ end
 
 -- Returns the next cast { spellID, unit } and how many buffs are missing.
 -- unitNeeds maps unit -> spellID for the small icons on the raid frames.
+-- skipped maps unit -> reason for members that need a buff but can't get it now.
 local function FindMissing()
-    local first, missing, unitNeeds = nil, 0, {}
+    local first, missing, unitNeeds, skipped = nil, 0, {}, {}
     local units = ns.GroupUnits()
     local disabled = ns.db.buffs.disabled
 
     if PlayerClass() == "PALADIN" and not disabled.blessing then
         for _, unit in ipairs(units) do
-            if CanBuff(unit) then
-                local key = ns.ChooseBlessing(unit)
-                if key then
-                    local spellID = BLESSINGS[key].id
+            local key = UnitExists(unit) and ns.ChooseBlessing(unit)
+            if key then
+                local spellID = BLESSINGS[key].id
+                local ok, reason = CanBuff(unit, spellID)
+                if ok then
                     missing = missing + 1
                     unitNeeds[unit] = unitNeeds[unit] or spellID
                     first = first or { spellID = spellID, unit = unit }
+                else
+                    skipped[unit] = skipped[unit] or reason
                 end
             end
         end
@@ -198,15 +235,20 @@ local function FindMissing()
     for _, def in ipairs(CLASS_BUFFS[PlayerClass()] or {}) do
         if ns.KnowsSpell(def.id) and not disabled[def.key] then
             for _, unit in ipairs(units) do
-                if CanBuff(unit) and (not def.manaOnly or UsesMana(unit)) and not HasBuff(unit, def) then
-                    missing = missing + 1
-                    unitNeeds[unit] = unitNeeds[unit] or def.id
-                    first = first or { spellID = def.id, unit = unit }
+                if UnitExists(unit) and (not def.manaOnly or UsesMana(unit)) and not HasBuff(unit, def) then
+                    local ok, reason = CanBuff(unit, def.id)
+                    if ok then
+                        missing = missing + 1
+                        unitNeeds[unit] = unitNeeds[unit] or def.id
+                        first = first or { spellID = def.id, unit = unit }
+                    else
+                        skipped[unit] = skipped[unit] or reason
+                    end
                 end
             end
         end
     end
-    return first, missing, unitNeeds
+    return first, missing, unitNeeds, skipped
 end
 
 ---------------------------------------------------------------------------
@@ -237,8 +279,19 @@ local function ShowTooltip(self)
         GameTooltip:AddLine(string.format("Nächster: %s auf %s",
             ns.SpellName(nextCast.spellID) or "?", UnitName(nextCast.unit) or "?"), 1, 1, 1)
         GameTooltip:AddLine(string.format("Noch %d fehlende Buffs", self.missing or 0), 0.8, 0.8, 0.8)
+    elseif next(self.skipped or {}) then
+        GameTooltip:AddLine("Alle erreichbaren sind gebufft.", 0.4, 1, 0.4)
     else
         GameTooltip:AddLine("Alle sind gebufft.", 0.4, 1, 0.4)
+    end
+    if next(self.skipped or {}) then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Fehlt noch, gerade nicht möglich:")
+        for unit, reason in pairs(self.skipped) do
+            local name = UnitName(unit)
+            if IsSecret(name) or not name then name = unit end
+            GameTooltip:AddDoubleLine(name, reason, 1, 1, 1, 1, 0.5, 0.3)
+        end
     end
     if PlayerClass() == "PALADIN" then
         GameTooltip:AddLine(" ")
@@ -336,8 +389,8 @@ function ns.RefreshBuffs()
             return
         end
         button:Show()
-        local nextCast, missing, unitNeeds = FindMissing()
-        button.nextCast, button.missing = nextCast, missing
+        local nextCast, missing, unitNeeds, skipped = FindMissing()
+        button.nextCast, button.missing, button.skipped = nextCast, missing, skipped
         UpdateFrameIcons(unitNeeds)
         if nextCast then
             button:SetAttribute("type1", "spell")
@@ -361,7 +414,7 @@ function ns.RefreshBuffs()
             button.icon:SetTexture(iconID and ns.SpellIcon(iconID) or 134400)
             button.icon:SetDesaturated(true)
             button.count:SetText("")
-            button.label:SetText("Alles gebufft")
+            button.label:SetText(next(skipped) and "Rest außer Reichweite" or "Alles gebufft")
         end
         if GameTooltip:GetOwner() == button then ShowTooltip(button) end
     end)

@@ -35,6 +35,7 @@ ns.DEFAULTS = {
     rangeFade = true,
     rangeAlpha = 35,          -- percent opacity for players out of range
     showSolo = true,
+    hideBlizzardFrames = false, -- hide Blizzard's own party/raid frames
     locked = false,
     position = nil,           -- { x, y } top-left in UIParent coordinates
 
@@ -90,6 +91,12 @@ ns.DEFAULTS = {
     rogue = {
         finisherDamage = true,
         fontSize = 12,
+    },
+
+    combo = {                 -- combo points for rogues and cat druids
+        nameplate = true,     -- under the target's nameplate
+        targetFrame = false,  -- above the name on the target frame
+        size = 10,
     },
 }
 

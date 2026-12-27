@@ -2,8 +2,8 @@
 ## Title: ForeverHeal
 ## Notes: Übersichtliche Raid-Rahmen für Heiler mit Klick-Heilen, Tank-Bereich und Buff-Knopf. Optionen mit /foreverheal oder /fh.
 ## Author: Jan
-## Version: 0.6.3
-## SavedVariables: ForeverHealDB
+## Version: 0.7.2
+## SavedVariables: ForeverHealDB, ForeverHealDotsDB
 ## Category: Healer
 
 Core.lua
@@ -13,4 +13,25 @@ Buffs.lua
 Cooldowns.lua
 Ticks.lua
 Rogue.lua
+ComboPoints.lua
+BlizzardFrames.lua
 Options.lua
+DoesItDie\Init.lua
+DoesItDie\Locale.lua
+DoesItDie\Locale_deDE.lua
+DoesItDie\Locale_esES.lua
+DoesItDie\Locale_frFR.lua
+DoesItDie\Locale_koKR.lua
+DoesItDie\Locale_ptBR.lua
+DoesItDie\Locale_zhCN.lua
+DoesItDie\Locale_ruRU.lua
+DoesItDie\DoesItDie.lua
+DoesItDie\Display.lua
+DoesItDie\Frames.lua
+DoesItDie\Options.lua
+DoesItDie\Nameplates.lua
+DoesItDie\Focus.lua
+DoesItDie\Execute.lua
+DoesItDie\Party.lua
+DoesItDie\Procs.lua
+DoesItDie\API.lua
