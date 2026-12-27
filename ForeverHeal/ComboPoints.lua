@@ -221,3 +221,40 @@ end)
 ns.On("UNIT_POWER_FREQUENT", function(unit, powerType)
     if unit == "player" and powerType == "COMBO_POINTS" then UpdatePoints() end
 end)
+
+---------------------------------------------------------------------------
+-- Enemy nameplates switched off in the game
+---------------------------------------------------------------------------
+
+-- Combo points and DoT markers sit on the enemy's nameplate. With enemy
+-- nameplates off (easily done by accident, the default key is V) neither can
+-- show, so offer to switch them on. "Nein" is remembered.
+local PLATES_CVAR = "nameplateShowEnemies"
+
+StaticPopupDialogs["FOREVERHEAL_ENEMY_PLATES"] = {
+    text = "ForeverHeal: Die gegnerischen Namensplaketten sind im Spiel ausgeschaltet. "
+        .. "Combopunkte und DoT-Anzeige über dem Gegner sind deshalb nicht zu sehen.\n\nJetzt einschalten?",
+    button1 = "Ja, einschalten",
+    button2 = "Nein",
+    OnAccept = function()
+        local now = ns.RunOutOfCombat("enemyPlates", function() SetCVar(PLATES_CVAR, "1") end)
+        if not now then ns.Print("Im Kampf gesperrt – wird nach dem Kampf eingeschaltet.") end
+    end,
+    OnCancel = function(_, _, reason)
+        if reason == "clicked" then ns.db.combo.skipPlatesQuestion = true end
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
+table.insert(ns.loginTasks, function()
+    C_Timer.After(5, function()
+        local combo = ns.db.combo
+        -- With the old DoesItDie still on, its own question comes first.
+        if combo.skipPlatesQuestion or ns.didStandalone or not (combo.nameplate or ns.did) then return end
+        local ok, value = pcall(GetCVar, PLATES_CVAR)
+        if ok and value == "0" then StaticPopup_Show("FOREVERHEAL_ENEMY_PLATES") end
+    end)
+end)
